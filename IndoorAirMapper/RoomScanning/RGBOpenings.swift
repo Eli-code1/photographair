@@ -44,7 +44,18 @@ enum RGBOpenings {
         return out
     }
 
-    private static func look(_ model: MLModel, jpeg: Data, frame f: RGBRoomFit.Frame, index: Int) throws -> [Sighting] {
+    /// The model, loaded once by the live scan to look at a picture every couple of seconds.
+    struct Loaded: @unchecked Sendable { let model: MLModel }
+
+    static func load() -> Loaded? {
+        guard let u = RGBDepth.url(modelName) else { return nil }
+        let cfg = MLModelConfiguration()
+        cfg.computeUnits = .all
+        return (try? MLModel(contentsOf: u, configuration: cfg)).map(Loaded.init)
+    }
+
+    /// The boxes in one picture, as rays.
+    static func look(_ model: MLModel, jpeg: Data, frame f: RGBRoomFit.Frame, index: Int) throws -> [Sighting] {
         // The picture at 960 x 720 (the frame's 4:3), turned upright, padded grey at the right or bottom to a
         // 960 square as OWLv2's own processor does.
         guard let img = RGBImage.decode(jpeg: jpeg, width: 960, height: 720) else { return [] }

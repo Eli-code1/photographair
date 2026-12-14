@@ -231,6 +231,63 @@ struct RGBPlan: Codable, Equatable, Sendable {
         return pieces.count - 1
     }
 
+    /// Copies a piece and puts the copy 10 cm beside it: to its right, else its left, else behind or in front,
+    /// whichever keeps the whole copy in the room (right when none does). Returns the copy's index.
+    @discardableResult
+    mutating func duplicatePiece(_ k: Int) -> Int {
+        var copy = pieces[k]
+        let c = cos(copy.turn), s = sin(copy.turn)
+        let across = SIMD2(c, s) * (copy.width + 0.1), along = SIMD2(-s, c) * (copy.depth + 0.1)
+        let tries = [across, -across, along, -along].map { copy.centre + $0 }
+        copy.centre = tries.first { t in
+            var q = copy
+            q.centre = t
+            return Self.corners(of: q).allSatisfy(contains)
+        } ?? tries[0]
+        pieces.append(copy)
+        return pieces.count - 1
+    }
+
+    /// Copies a door or window and puts the copy 30 cm along the same wall, after it, else before it; nil when
+    /// the wall has no room for it.
+    @discardableResult
+    mutating func duplicateGap(_ k: Int) -> Int? {
+        let g = gaps[k], L = length(g.wall), step = g.width + 0.3
+        let after = g.along + step, before = g.along - step
+        let at: Double
+        if after <= L - g.width / 2 + 1e-9 { at = after } else if before >= g.width / 2 - 1e-9 { at = before } else { return nil }
+        var copy = g
+        copy.along = at
+        gaps.append(copy)
+        return gaps.count - 1
+    }
+
+    /// The four corners of a piece, turned.
+    static func corners(of pc: Piece) -> [SIMD2<Double>] {
+        let c = cos(pc.turn), s = sin(pc.turn)
+        return [(-1.0, -1.0), (1, -1), (1, 1), (-1, 1)].map { sx, sy in
+            let l = SIMD2(sx * pc.width / 2, sy * pc.depth / 2)
+            return pc.centre + SIMD2(l.x * c - l.y * s, l.x * s + l.y * c)
+        }
+    }
+
+    /// Whether a point is inside the outline (on it counts).
+    func contains(_ p: SIMD2<Double>) -> Bool {
+        var inside = false
+        for i in 0..<count {
+            let (a, b) = ends(i)
+            // On the wall itself.
+            let ab = b - a, L2 = (ab * ab).sum()
+            if L2 > 0 {
+                let u = min(max(((p - a) * ab).sum() / L2, 0), 1)
+                let q = a + ab * u
+                if ((q - p) * (q - p)).sum() < 1e-12 { return true }
+            }
+            if (a.y > p.y) != (b.y > p.y), p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) { inside.toggle() }
+        }
+        return inside
+    }
+
     // MARK: - doors and windows
 
     /// Slides a door or window along its wall, no further than the wall's ends.

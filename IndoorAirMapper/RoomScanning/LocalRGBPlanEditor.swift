@@ -144,6 +144,7 @@ struct LocalRGBPlanEditor: View {
                             ForEach(Self.kinds, id: \.self) { Text(Self.name(of: $0)).tag($0) }
                         }
                         Spacer()
+                        Button("Duplicate") { var c = 0; change { c = $0.duplicatePiece(k) }; selection = .piece(c) }
                         Button("Delete", role: .destructive) { change { $0.pieces.remove(at: k) }; selection = nil }
                     }
                     HStack {
@@ -170,6 +171,12 @@ struct LocalRGBPlanEditor: View {
                         .pickerStyle(.segmented)
                         .frame(maxWidth: 220)
                         Spacer()
+                        Button("Duplicate") {
+                            var c: Int?
+                            change { c = $0.duplicateGap(k) }
+                            if let c { selection = .gap(c) }
+                        }
+                        .disabled({ var q = plan; return q.duplicateGap(k) == nil }())
                         Button("Delete", role: .destructive) { change { $0.gaps.remove(at: k) }; selection = nil }
                     }
                     HStack {
@@ -287,44 +294,25 @@ struct LocalRGBPlanEditor: View {
                 let (a, b) = p.ends(i)
                 let sel = selection == .wall(i)
                 ctx.stroke(Path { $0.move(to: t.screen(a)); $0.addLine(to: t.screen(b)) },
-                           with: .color(sel ? .blue : .primary), lineWidth: sel ? 5 : 3.5)
+                           with: .color(sel ? .blue : .primary),
+                           style: StrokeStyle(lineWidth: PlanDrawing.wallWidth(t.s), lineCap: .square))
                 if p.length(i) >= 0.25 {
                     let m = (a + b) / 2
                     var out = p.axes[i] == 0 ? SIMD2(1.0, 0) : SIMD2(0, 1.0)
                     if ((m - middle) * out).sum() < 0 { out = -out }
-                    let at = t.screen(m), q = CGPoint(x: at.x + out.x * 16, y: at.y - out.y * 16)
+                    let off = 12 + PlanDrawing.wallWidth(t.s) / 2
+                    let at = t.screen(m), q = CGPoint(x: at.x + out.x * off, y: at.y - out.y * off)
                     let len = String(format: "%.2f m", p.length(i))
                     let label = p.locked.contains(i) ? Text("\(Image(systemName: "lock.fill")) \(len)") : Text(len)
                     ctx.draw(label.font(.caption2).monospacedDigit()
                         .foregroundStyle(sel ? Color.blue : Color.primary), at: q)
                 }
             }
-            // Doors and windows over the walls.
+            // Doors and windows over the walls, drawn as floor plans draw them.
             for (k, g) in p.gaps.enumerated() {
                 let a = p.point(g.wall, g.along - g.width / 2), b = p.point(g.wall, g.along + g.width / 2)
-                let sel = selection == .gap(k)
-                let colour: Color = sel ? .blue : (g.kind == "door" ? .orange : .cyan)
-                ctx.stroke(Path { $0.move(to: t.screen(a)); $0.addLine(to: t.screen(b)) },
-                           with: .color(Color(uiColor: .systemBackground)), lineWidth: 6)
-                if g.kind == "door" {
-                    // The leaf open into the room and its swing.
-                    var inward = p.axes[g.wall] == 0 ? SIMD2(1.0, 0) : SIMD2(0, 1.0)
-                    if (((a + b) / 2 - middle) * inward).sum() > 0 { inward = -inward }
-                    let tip = a + inward * g.width
-                    ctx.stroke(Path { $0.move(to: t.screen(a)); $0.addLine(to: t.screen(tip)) }, with: .color(colour), lineWidth: 2)
-                    let r = g.width * t.s
-                    let start = atan2(-(tip - a).y, (tip - a).x), end = atan2(-(b - a).y, (b - a).x)
-                    var arc = Path()
-                    arc.addArc(center: t.screen(a), radius: r, startAngle: .radians(start), endAngle: .radians(end),
-                               clockwise: Self.shortWay(start, end))
-                    ctx.stroke(arc, with: .color(colour.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                } else {
-                    let n = (p.axes[g.wall] == 0 ? SIMD2(1.0, 0) : SIMD2(0, 1.0)) * (3 / t.s)
-                    for side in [-1.0, 1.0] {
-                        ctx.stroke(Path { $0.move(to: t.screen(a + n * side)); $0.addLine(to: t.screen(b + n * side)) },
-                                   with: .color(colour), lineWidth: 1.5)
-                    }
-                }
+                PlanDrawing.opening(&ctx, kind: g.kind, a: a, b: b, roomMiddle: middle, s: t.s, map: t.screen,
+                                    selected: selection == .gap(k))
             }
             // Corners.
             for k in 0..<p.count {
@@ -362,20 +350,7 @@ struct LocalRGBPlanEditor: View {
     }
 
     /// The four corners of a piece, turned.
-    static func boxCorners(_ pc: RGBPlan.Piece) -> [SIMD2<Double>] {
-        let c = cos(pc.turn), s = sin(pc.turn)
-        return [(-1.0, -1.0), (1, -1), (1, 1), (-1, 1)].map { sx, sy in
-            let l = SIMD2(sx * pc.width / 2, sy * pc.depth / 2)
-            return pc.centre + SIMD2(l.x * c - l.y * s, l.x * s + l.y * c)
-        }
-    }
-
-    private static func shortWay(_ a: Double, _ b: Double) -> Bool {
-        var d = b - a
-        while d > .pi { d -= 2 * .pi }
-        while d < -.pi { d += 2 * .pi }
-        return d < 0
-    }
+    static func boxCorners(_ pc: RGBPlan.Piece) -> [SIMD2<Double>] { RGBPlan.corners(of: pc) }
 
     private struct Handle { var at: CGPoint, grab: Grab, turn: Bool }
 
@@ -558,6 +533,52 @@ struct LocalRGBPlanEditor: View {
         if g != nil && guide == nil { Haptics.tick() }
         guide = g
         history.plan = p
+    }
+}
+
+/// Walls, doors and windows drawn as floor plans draw them, for the editor and the result's floor plan.
+enum PlanDrawing {
+    /// Walls about 10 cm thick at the plan's scale, between 5 and 12 points.
+    static func wallWidth(_ s: Double) -> CGFloat { CGFloat(min(max(0.1 * s, 5), 12)) }
+
+    /// A door: the wall open between its two jambs, the leaf standing open into the room from its hinge, and the
+    /// arc it swings through. A window: the wall's thickness glazed (pale blue) between its jambs, with the glass
+    /// as a line down the middle.
+    static func opening(_ ctx: inout GraphicsContext, kind: String, a: SIMD2<Double>, b: SIMD2<Double>,
+                        roomMiddle: SIMD2<Double>, s: Double, map: (SIMD2<Double>) -> CGPoint, selected: Bool) {
+        let ab = b - a, L = (ab * ab).sum().squareRoot()
+        guard L > 0.01 else { return }
+        let e = ab / L
+        var n = SIMD2(-e.y, e.x)
+        if (((a + b) / 2 - roomMiddle) * n).sum() > 0 { n = -n }  // n points into the room
+        let ww = Double(wallWidth(s)), hw = ww / 2 / s
+        let ink: Color = selected ? .blue : .primary
+        func line(_ p: SIMD2<Double>, _ q: SIMD2<Double>) -> Path { Path { $0.move(to: map(p)); $0.addLine(to: map(q)) } }
+        // The wall is open here.
+        ctx.stroke(line(a, b), with: .color(Color(uiColor: .systemBackground)), lineWidth: ww + 2)
+        // The jambs.
+        for c in [a, b] { ctx.stroke(line(c - n * hw, c + n * hw), with: .color(ink), lineWidth: 1.5) }
+        if kind == "door" {
+            let tip = a + n * L
+            ctx.stroke(line(a, tip), with: .color(ink), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            let start = atan2(-(tip - a).y, (tip - a).x), end = atan2(-(b - a).y, (b - a).x)
+            var d = end - start
+            while d > .pi { d -= 2 * .pi }
+            while d < -.pi { d += 2 * .pi }
+            var arc = Path()
+            arc.addArc(center: map(a), radius: L * s, startAngle: .radians(start), endAngle: .radians(end), clockwise: d < 0)
+            ctx.stroke(arc, with: .color(ink.opacity(0.6)), lineWidth: 1)
+        } else {
+            let frame = Path { $0.addLines([a + n * hw, b + n * hw, b - n * hw, a - n * hw].map(map)); $0.closeSubpath() }
+            ctx.fill(frame, with: .color(Color.cyan.opacity(0.25)))
+            ctx.stroke(frame, with: .color(ink), lineWidth: 1)
+            ctx.stroke(line(a, b), with: .color(ink), lineWidth: 1)
+        }
+        if selected {
+            // The width, beside it outside the room.
+            let q = map((a + b) / 2 - n * (hw + 14 / s))
+            ctx.draw(Text(String(format: "%.2f m", L)).font(.caption2).monospacedDigit().foregroundStyle(.blue), at: q)
+        }
     }
 }
 

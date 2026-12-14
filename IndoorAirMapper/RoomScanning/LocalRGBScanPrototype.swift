@@ -101,7 +101,7 @@ struct LocalRGBScanPrototypeView: View {
         ZStack(alignment: .top) {
             LiveEdgesView(session: capture.session, coach: capture.coach, live: capture.liveWalls,
                           floorY: capture.liveFloor ?? capture.floorGuess, surfaces: capture.liveSurfaces,
-                          traced: capture.traced, objects: capture.liveObjects)
+                          traced: capture.traced, objects: capture.liveObjects, openings: capture.liveOpenings)
                 .ignoresSafeArea()
                 .accessibilityLabel("Live camera with the room's edges drawn in")
             VStack(spacing: 10) {
@@ -189,6 +189,8 @@ private struct LiveEdgesView: UIViewRepresentable {
     let surfaces: [RGBCaptureFile.Plane]
     let traced: TracedLines
     let objects: [RGBObjects.Found]
+    /// Doors and windows found so far (fit world), each drawn as a white rectangle round it.
+    let openings: [RGBFurniture.Opening]
 
     final class Coordinator {
         let root = SCNNode()
@@ -222,6 +224,11 @@ private struct LiveEdgesView: UIViewRepresentable {
                 c.root.addChildNode(Self.line(lows[k], lows[(k + 1) % 4], .white))
                 c.root.addChildNode(Self.line(lows[k], tops[k], .white))
             }
+        }
+        for o in openings where o.a.count >= 2 && o.b.count >= 2 {
+            let a = SIMD2(o.a[0], o.a[1]), b = SIMD2(o.b[0], o.b[1])
+            let q = [pt(a, o.bottom), pt(b, o.bottom), pt(b, o.top), pt(a, o.top)]
+            for k in 0..<4 { c.root.addChildNode(Self.line(q[k], q[(k + 1) % 4], .white)) }
         }
         let named = objects.map { o in o.corners.reduce(SIMD2<Double>(0, 0), +) / 4 }
         // Tables and seats ARKit has found and the pictures haven't named: a white box from the floor up to the
@@ -286,6 +293,8 @@ private struct LiveEdgesView: UIViewRepresentable {
         let tr = traced.walls.map { f2($0.0) + f2($0.1) + ($0.2 ? "t" : "") + ($0.3 ? "f" : "") }.joined(separator: ";") + "/" + traced.corners.map(f2).joined(separator: ";")
             + String(format: "/%.2f,%.2f", traced.floorZ, traced.ceilingZ)
         let obj = objects.map { o in o.corners.map(f2).joined() + String(format: "%.2f,%.2f", o.bottom, o.top) }.joined(separator: ";")
+            + "/" + openings.map { o in o.a.map { String(format: "%.2f", $0) }.joined() + o.b.map { String(format: "%.2f", $0) }.joined()
+                + String(format: "%.2f,%.2f", o.bottom, o.top) }.joined(separator: ";")
         return [walls, lw, target, surf, tr, obj, String(format: "%.2f|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0, floorY ?? 0)]
             .joined(separator: "|")
     }
@@ -690,16 +699,17 @@ private struct FloorPlan: View {
             for w in walls {
                 var path = Path()
                 path.move(to: p(w.a[0], w.a[1])); path.addLine(to: p(w.b[0], w.b[1]))
-                ctx.stroke(path, with: .color(w.seen >= 0.5 ? .primary : .orange), lineWidth: 3)
+                ctx.stroke(path, with: .color(w.seen >= 0.5 ? .primary : .orange),
+                           style: StrokeStyle(lineWidth: PlanDrawing.wallWidth(s), lineCap: .square))
                 if w.length >= 0.5 {
                     let mid = p((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2)
                     ctx.draw(Text(String(format: "%.2f m", w.length)).font(.caption2).monospacedDigit(), at: mid)
                 }
             }
+            let middle = SIMD2(walls.map { $0.a[0] }.reduce(0, +), walls.map { $0.a[1] }.reduce(0, +)) / Double(walls.count)
             for o in method.openings ?? [] where o.a.count >= 2 && o.b.count >= 2 {
-                var path = Path()
-                path.move(to: p(o.a[0], o.a[1])); path.addLine(to: p(o.b[0], o.b[1]))
-                ctx.stroke(path, with: .color(o.kind == "door" ? .orange : .cyan), lineWidth: 5)
+                PlanDrawing.opening(&ctx, kind: o.kind, a: SIMD2(o.a[0], o.a[1]), b: SIMD2(o.b[0], o.b[1]),
+                                    roomMiddle: middle, s: s, map: { p($0.x, $0.y) }, selected: false)
             }
         }
         .accessibilityLabel("Floor plan")
@@ -740,20 +750,61 @@ private struct Room3DView: View {
         let thin = SCNMaterial()
         thin.diffuse.contents = UIColor(white: 0.25, alpha: 1)
         thin.lightingModel = .constant
-        for w in walls {
+        let fz0 = fit.floor ?? 0
+        // Each door and window on the wall nearest its middle (within 30 cm), as a stretch along that wall.
+        var cuts = [[(s0: Float, s1: Float, bottom: Float, top: Float, kind: String)]](repeating: [], count: walls.count)
+        for o in m.openings ?? [] where o.a.count >= 2 && o.b.count >= 2 {
+            let oa = p(R.transpose * SIMD2(o.a[0], o.a[1]), 0), ob = p(R.transpose * SIMD2(o.b[0], o.b[1]), 0)
+            var best: (Float, Int, Float, Float)?
+            for (i, w) in walls.enumerated() {
+                let pa = p(R.transpose * SIMD2(w.a[0], w.a[1]), 0), pb = p(R.transpose * SIMD2(w.b[0], w.b[1]), 0)
+                let L = simd_length(pb - pa)
+                guard L > 0.05 else { continue }
+                let e = (pb - pa) / L
+                let u0 = simd_dot(oa - pa, e), u1 = simd_dot(ob - pa, e)
+                let mid = pa + e * min(max((u0 + u1) / 2, 0), L)
+                let dist = simd_length((oa + ob) / 2 - mid)
+                if dist < 0.3, best == nil || dist < best!.0 { best = (dist, i, max(min(u0, u1), 0), min(max(u0, u1), L)) }
+            }
+            guard let (_, i, s0, s1) = best, s1 - s0 > 0.1 else { continue }
+            cuts[i].append((s0, s1, Float(max(o.bottom - fz0, 0)), min(Float(o.top - fz0), h - 0.02), o.kind))
+        }
+        for (i, w) in walls.enumerated() {
             let a = R.transpose * SIMD2(w.a[0], w.a[1]), b = R.transpose * SIMD2(w.b[0], w.b[1])
             let pa = p(a, 0), pb = p(b, 0)
             let d = pb - pa
             let len = simd_length(d)
             guard len > 0.05 else { continue }
-            let box = SCNBox(width: CGFloat(len), height: CGFloat(h), length: 0.06, chamferRadius: 0)
             let mat = wallMat.copy() as! SCNMaterial
             if w.seen < 0.5 { mat.diffuse.contents = UIColor(red: 1, green: 0.85, blue: 0.7, alpha: 1) }
-            box.materials = [mat]
-            let node = SCNNode(geometry: box)
-            node.simdPosition = (pa + pb) / 2 + SIMD3(0, h / 2, 0)
-            node.simdEulerAngles = SIMD3(0, -atan2(d.z, d.x), 0)
-            root.addChildNode(node)
+            // The wall's own frame: x along it from its start, y up, z across (+z into the room).
+            let group = SCNNode()
+            group.simdPosition = pa
+            let angle = -atan2(d.z, d.x)
+            group.simdEulerAngles = SIMD3(0, angle, 0)
+            let into: Float = simd_dot(-(pa + pb) / 2, SIMD3(sin(angle), 0, cos(angle))) >= 0 ? 1 : -1
+            func slab(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float) {
+                guard x1 - x0 > 0.005, y1 - y0 > 0.005 else { return }
+                let box = SCNBox(width: CGFloat(x1 - x0), height: CGFloat(y1 - y0), length: 0.06, chamferRadius: 0)
+                box.materials = [mat]
+                let n = SCNNode(geometry: box)
+                n.simdPosition = SIMD3((x0 + x1) / 2, (y0 + y1) / 2, 0)
+                group.addChildNode(n)
+            }
+            // The wall with its doors and windows cut out: full height between them, and above and below each.
+            var x = Float(0)
+            for c in cuts[i].sorted(by: { $0.s0 < $1.s0 }) where c.s0 >= x - 0.01 {
+                slab(x, c.s0, 0, h)
+                slab(c.s0, c.s1, c.top, h)
+                slab(c.s0, c.s1, 0, c.bottom)
+                group.addChildNode(c.kind == "door"
+                    ? Self.door(width: c.s1 - c.s0, height: c.top - c.bottom, into: into)
+                    : Self.window(width: c.s1 - c.s0, height: c.top - c.bottom, into: into))
+                group.childNodes.last?.simdPosition = SIMD3(c.s0, c.bottom, 0)
+                x = c.s1
+            }
+            slab(x, len, 0, h)
+            root.addChildNode(group)
             for y in [Float(0), h] { root.addChildNode(edge(p(a, y), p(b, y), thin)) }
             root.addChildNode(edge(p(a, 0), p(a, h), thin))
         }
@@ -793,23 +844,6 @@ private struct Room3DView: View {
             label.constraints = [SCNBillboardConstraint()]
             root.addChildNode(label)
         }
-        // Doors and windows (ARKit's, and the ones found in the pictures), on the walls.
-        for o in m.openings ?? [] {
-            let a = R.transpose * SIMD2(o.a[0], o.a[1]), b = R.transpose * SIMD2(o.b[0], o.b[1])
-            let pa = p(a, 0), pb = p(b, 0)
-            let d = pb - pa
-            let len = simd_length(d)
-            let oh = Float(o.top - o.bottom)
-            let panel = SCNBox(width: CGFloat(len), height: CGFloat(oh), length: 0.09, chamferRadius: 0)
-            let om = SCNMaterial()
-            om.diffuse.contents = o.kind == "door" ? UIColor(red: 0.6, green: 0.45, blue: 0.3, alpha: 1)
-                                                   : UIColor(red: 0.6, green: 0.8, blue: 0.95, alpha: 1)
-            panel.materials = [om]
-            let node = SCNNode(geometry: panel)
-            node.simdPosition = (pa + pb) / 2 + SIMD3(0, Float(o.bottom - fz) + oh / 2, 0)
-            node.simdEulerAngles = SIMD3(0, -atan2(d.z, d.x), 0)
-            root.addChildNode(node)
-        }
         // The floor.
         let path = UIBezierPath()
         for (k, c) in corners.enumerated() {
@@ -835,6 +869,68 @@ private struct Room3DView: View {
         cam.simdLook(at: SIMD3(0, h / 3, 0))
         scene.rootNode.addChildNode(cam)
         return scene
+    }
+
+    private static func part(_ w: Float, _ h: Float, _ d: Float, at c: SIMD3<Float>, _ m: SCNMaterial,
+                             chamfer: Float = 0.004) -> SCNNode {
+        let box = SCNBox(width: CGFloat(w), height: CGFloat(h), length: CGFloat(d), chamferRadius: CGFloat(chamfer))
+        box.materials = [m]
+        let n = SCNNode(geometry: box)
+        n.simdPosition = c
+        return n
+    }
+
+    private static func lit(_ c: UIColor, transparency: CGFloat = 1) -> SCNMaterial {
+        let m = SCNMaterial()
+        m.diffuse.contents = c
+        m.lightingModel = .blinn
+        m.transparency = transparency
+        if transparency < 1 { m.isDoubleSided = true; m.writesToDepthBuffer = false }
+        return m
+    }
+
+    /// A door in its frame, standing a little open into the room (so it reads as a door), with a handle. Built
+    /// from its bottom left corner in the wall's frame (x along the wall, +z into the room when `into` is 1).
+    static func door(width w: Float, height h: Float, into: Float) -> SCNNode {
+        let g = SCNNode()
+        let trim = lit(UIColor(white: 0.97, alpha: 1)), wood = lit(UIColor(red: 0.62, green: 0.45, blue: 0.30, alpha: 1))
+        let metal = lit(UIColor(white: 0.55, alpha: 1))
+        let t: Float = 0.05, depth: Float = 0.12
+        g.addChildNode(part(t, h, depth, at: SIMD3(t / 2, h / 2, 0), trim))
+        g.addChildNode(part(t, h, depth, at: SIMD3(w - t / 2, h / 2, 0), trim))
+        g.addChildNode(part(w, t, depth, at: SIMD3(w / 2, h - t / 2, 0), trim))
+        // The leaf hangs from the left jamb and is open 25 degrees into the room.
+        let lw = max(w - 2 * t, 0.1), lh = max(h - t - 0.01, 0.3)
+        let hinge = SCNNode()
+        hinge.simdPosition = SIMD3(t, 0, into * 0.02)
+        hinge.simdEulerAngles = SIMD3(0, -into * 25 * .pi / 180, 0)
+        hinge.addChildNode(part(lw, lh, 0.04, at: SIMD3(lw / 2, lh / 2 + 0.005, 0), wood))
+        // Two panels pressed into the leaf, and the handle on both faces.
+        for (y0, y1) in [(lh * 0.08, lh * 0.45), (lh * 0.55, lh * 0.92)] {
+            hinge.addChildNode(part(lw * 0.7, y1 - y0, 0.046, at: SIMD3(lw / 2, (y0 + y1) / 2, 0),
+                                    lit(UIColor(red: 0.56, green: 0.40, blue: 0.26, alpha: 1))))
+        }
+        for side: Float in [-1, 1] {
+            hinge.addChildNode(part(0.12, 0.02, 0.02, at: SIMD3(lw - 0.11, 1.0, side * 0.04), metal, chamfer: 0.008))
+        }
+        g.addChildNode(hinge)
+        return g
+    }
+
+    /// A window in its frame: pale glass, a bar down the middle when it is wide, and a sill on the room's side.
+    static func window(width w: Float, height h: Float, into: Float) -> SCNNode {
+        let g = SCNNode()
+        let trim = lit(UIColor(white: 0.97, alpha: 1))
+        let glass = lit(UIColor(red: 0.62, green: 0.82, blue: 0.95, alpha: 1), transparency: 0.45)
+        let t: Float = 0.05, depth: Float = 0.10
+        g.addChildNode(part(t, h, depth, at: SIMD3(t / 2, h / 2, 0), trim))
+        g.addChildNode(part(t, h, depth, at: SIMD3(w - t / 2, h / 2, 0), trim))
+        g.addChildNode(part(w, t, depth, at: SIMD3(w / 2, h - t / 2, 0), trim))
+        g.addChildNode(part(w, t, depth, at: SIMD3(w / 2, t / 2, 0), trim))
+        g.addChildNode(part(max(w - 2 * t, 0.05), max(h - 2 * t, 0.05), 0.01, at: SIMD3(w / 2, h / 2, 0), glass, chamfer: 0))
+        if w > 0.8 { g.addChildNode(part(0.035, h - 2 * t, 0.06, at: SIMD3(w / 2, h / 2, 0), trim)) }
+        g.addChildNode(part(w + 0.08, 0.03, 0.16, at: SIMD3(w / 2, -0.015, into * 0.05), trim))
+        return g
     }
 
     private static func edge(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ mat: SCNMaterial) -> SCNNode {
@@ -965,6 +1061,14 @@ final class LocalRGBScanCapture {
     private(set) var tracer: RGBEdgeTracer?
     /// What the tracer shows right now (worked out when a picture is added, with ARKit's points).
     private(set) var traced = TracedLines()
+    /// Doors and windows found so far during the scan: ARKit's, and the door and window model's on a picture every
+    /// 2 seconds, placed on the walls drawn so far.
+    private(set) var liveOpenings: [RGBFurniture.Opening] = []
+    @ObservationIgnored private var openingModel: RGBOpenings.Loaded?
+    @ObservationIgnored private var openingBusy = false
+    @ObservationIgnored private var openingLast: TimeInterval = 0
+    @ObservationIgnored private var openingSeen: [RGBOpenings.Sighting] = []
+    @ObservationIgnored private var openingIndex = 0
     /// Furniture named from the pictures (RGBObjects): each labelled picture votes for what every ARKit point in view
     /// landed on.
     private(set) var liveObjects: [RGBObjects.Found] = []
@@ -1047,6 +1151,10 @@ final class LocalRGBScanCapture {
         seamBusy = false
         tracer = nil
         traced = TracedLines()
+        liveOpenings = []
+        openingSeen = []
+        openingIndex = 0
+        openingLast = 0
         liveObjects = []
         objectVotes = RGBObjects.Votes<GridCell>()
         traceBusy = false
@@ -1127,6 +1235,7 @@ final class LocalRGBScanCapture {
             let planes = currentPlanes()
             liveSurfaces = planes.filter { $0.kind == "table" || $0.kind == "seat" }
             liveWalls = RGBLiveWalls.find(planes: planes, theta: coach.theta, outline: coach.outline, seams: seamWalls)
+            placeLiveOpenings(planes)
             liveFloor = RGBConvert.trustedFloor(planes, points: worldPoints.values.map { (SIMD2(Double($0.0.x), Double($0.0.z)), Double($0.0.y)) },
                                                 cameraHeights: frames.map { Double($0.cameraToWorldColumnMajor[13]) }
                                                     + [Double(pose.columns.3.y)])
@@ -1164,6 +1273,7 @@ final class LocalRGBScanCapture {
                                     cameraToWorldColumnMajor: Self.columns(pose)))
                 frameIds.append(nextFrameId)
                 nextFrameId += 1
+                if let f = frames.last { lookForOpenings(f) }
                 lastSampleTime = frame.timestamp
                 lastSamplePose = pose
             }
@@ -1234,6 +1344,45 @@ final class LocalRGBScanCapture {
             guard self.isScanning else { return }
             self.seamMap.add(segs, frame: fit, imageW: w, imageH: h, floorZ: floorZ)
         }
+    }
+
+    /// Runs the door and window model on a kept picture, at most one every 2 seconds and one at a time.
+    private func lookForOpenings(_ f: RGBCaptureFile.Frame) {
+        guard RGBOpenings.available, !openingBusy, f.uptimeSeconds - openingLast >= 2 else { return }
+        openingBusy = true
+        openingLast = f.uptimeSeconds
+        let frame = RGBConvert.fitFrame(cameraToWorld: f.cameraToWorldColumnMajor, intrinsics: f.intrinsicsColumnMajor,
+                                        width: f.width, height: f.height)
+        let jpeg = f.jpeg, index = openingIndex, loaded = openingModel
+        openingIndex += 1
+        let mine = walk
+        Task {
+            let (model, seen) = await Task.detached(priority: .utility) { () -> (RGBOpenings.Loaded?, [RGBOpenings.Sighting]) in
+                guard let m = loaded ?? RGBOpenings.load() else { return (nil, []) }
+                return (m, (try? RGBOpenings.look(m.model, jpeg: jpeg, frame: frame, index: index)) ?? [])
+            }.value
+            guard self.walk == mine else { return }
+            self.openingBusy = false
+            if let model { self.openingModel = model }
+            guard self.isScanning, !seen.isEmpty else { return }
+            self.openingSeen += seen
+            self.placeLiveOpenings(self.currentPlanes())
+        }
+    }
+
+    /// The doors and windows placed on the walls drawn so far (the traced edges, else ARKit's walls).
+    private func placeLiveOpenings(_ planes: [RGBCaptureFile.Plane]) {
+        let segs: [(SIMD2<Double>, SIMD2<Double>)] = traced.walls.isEmpty ? liveWalls.walls.map { ($0.a, $0.b) }
+            : traced.walls.map { ($0.0, $0.1) }
+        guard let floor = coach.floorZ ?? liveFloor ?? floorGuess, !segs.isEmpty else { return }
+        var fit = RGBRoomFit.Result(ok: true, floor: floor, ceiling: coach.ceilingZ)
+        fit.rot = [[1, 0], [0, 1]]
+        fit.walls = segs.map { a, b in
+            RGBRoomFit.Wall(a: [a.x, a.y], b: [b.x, b.y], axis: abs(b.y - a.y) > abs(b.x - a.x) ? 0 : 1,
+                            length: simd_distance(a, b), seen: 1)
+        }
+        liveOpenings = RGBOpenings.merged(arkit: RGBFurniture.openings(planes, fit: fit),
+                                          pictures: RGBOpenings.place(openingSeen, fit: fit))
     }
 
     /// Labels this camera picture (off the main thread) and adds its wall edges to the traced lines.
