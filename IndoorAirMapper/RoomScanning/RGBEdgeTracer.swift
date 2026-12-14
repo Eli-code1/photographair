@@ -36,6 +36,11 @@ struct RGBEdgeTracer: Sendable {
         var camera = SIMD2<Double>(0, 0)
     }
 
+    /// How long both walls must be to make a corner: a shelf top or a cupboard's side made corners in the middle
+    /// of Eli's bedroom walls, and the corner then kept the stub on screen. 1.2 m, from 0, 0.8 and 1.2 m on the
+    /// tuning half of the public homes (lines mostly floating 53, 51, 48 of about 480).
+    nonisolated(unsafe) static var cornerMinLength = 1.2
+
     private(set) var walls: [Wall] = []
     private(set) var pictures = 0
     var theta: Double
@@ -438,7 +443,8 @@ struct RGBEdgeTracer: Sendable {
                 // a corner).
                 let endI = abs(x - ws[i].lo) < 0.4 || abs(x - ws[i].hi) < 0.4
                 let endJ = abs(y - ws[j].lo) < 0.4 || abs(y - ws[j].hi) < 0.4
-                guard endI && endJ else { continue }
+                guard endI && endJ, ws[i].hi - ws[i].lo >= Self.cornerMinLength,
+                      ws[j].hi - ws[j].lo >= Self.cornerMinLength else { continue }
                 if abs(x - ws[i].lo) < 0.4 { ws[i].lo = x } else if abs(x - ws[i].hi) < 0.4 { ws[i].hi = x }
                 if abs(y - ws[j].lo) < 0.4 { ws[j].lo = y } else if abs(y - ws[j].hi) < 0.4 { ws[j].hi = y }
                 corners.append(SIMD2(x, y))

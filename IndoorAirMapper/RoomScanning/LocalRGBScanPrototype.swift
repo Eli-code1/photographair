@@ -315,8 +315,10 @@ private struct MiniRoomModel: UIViewRepresentable {
 
     final class Coordinator {
         let content = SCNNode()
-        let me = SCNNode(geometry: SCNSphere(radius: 0.18))
+        let me = SCNNode()
         let eye = SCNNode()
+        /// The farthest the room reaches from you, so all of it stays in view.
+        var reach: Float = 3
         var drawn = ""
         var centre = SIMD3<Float>(0, 0, 0)
         var radius: Float = 3
@@ -333,10 +335,32 @@ private struct MiniRoomModel: UIViewRepresentable {
         let scene = SCNScene()
         let c = context.coordinator
         scene.rootNode.addChildNode(c.content)
+        // You: a blue dot with the way you face as a pale blue wedge, drawn over the walls so a wall between you
+        // and the view never hides you (Eli, 2026-12-13: clearer what is shown relative to you).
+        func onTop(_ m: SCNMaterial) -> SCNMaterial { m.readsFromDepthBuffer = false; m.writesToDepthBuffer = false; return m }
         let dot = SCNMaterial()
         dot.diffuse.contents = UIColor.systemBlue
         dot.lightingModel = .constant
-        c.me.geometry?.materials = [dot]
+        let disc = SCNNode(geometry: SCNCylinder(radius: 0.16, height: 0.02))
+        disc.geometry?.materials = [onTop(dot)]
+        disc.renderingOrder = 101
+        let wedgePath = UIBezierPath()
+        wedgePath.move(to: .zero)
+        for k in 0...12 {
+            let a = (-30.0 + 5.0 * Double(k)) * .pi / 180
+            wedgePath.addLine(to: CGPoint(x: 1.3 * sin(a), y: 1.3 * cos(a)))
+        }
+        wedgePath.close()
+        let wedge = SCNNode(geometry: SCNShape(path: wedgePath, extrusionDepth: 0.01))
+        let cone = SCNMaterial()
+        cone.diffuse.contents = UIColor.systemBlue.withAlphaComponent(0.4)
+        cone.lightingModel = .constant
+        cone.isDoubleSided = true
+        wedge.geometry?.materials = [onTop(cone)]
+        wedge.renderingOrder = 100
+        wedge.simdEulerAngles = SIMD3(-.pi / 2, 0, 0)  // the path's y becomes the way you face (-z)
+        c.me.addChildNode(wedge)
+        c.me.addChildNode(disc)
         scene.rootNode.addChildNode(c.me)
         c.eye.camera = SCNCamera()
         c.eye.camera?.fieldOfView = 40
@@ -470,24 +494,35 @@ private struct MiniRoomModel: UIViewRepresentable {
                 let mid = (lo + hi) / 2
                 c.centre = RGBConvert.arkitPoint(SIMD3(mid.x, mid.y, floor + 0.6))
                 c.radius = max(2, Float(simd_length(hi - lo)) / 2)
+                if let cam = camera {
+                    c.reach = max(2, Float(pts.map { simd_distance($0, cam) }.max() ?? 2))
+                }
             }
         }
-        // You, and the view: from above at 50 degrees, behind the room's middle as you face, turning gently.
-        if let cam = camera { c.me.simdPosition = RGBConvert.arkitPoint(SIMD3(cam.x, cam.y, floor + 1.2)) }
+        // The view follows you: you in the middle, the way you face pointing up the screen, seen from above at 65
+        // degrees, so what is ahead of you in the room is ahead in the model and left is left. Before it was the
+        // room's middle at 50 degrees, and you were a dot somewhere inside it.
+        var mine = c.centre
+        if let cam = camera {
+            let p = RGBConvert.arkitPoint(SIMD3(cam.x, cam.y, floor + 0.05))
+            c.me.simdPosition = p
+            mine = SIMD3(p.x, Float(floor) + 0.6, p.z)
+        }
         if let h = heading, simd_length(h) > 0.1 {
             let f = RGBConvert.arkitPoint(SIMD3(h.x, h.y, 0))
             let target = atan2(f.x, f.z)
             var d = target - c.yaw
             while d > .pi { d -= 2 * .pi }
             while d < -.pi { d += 2 * .pi }
-            c.yaw += d * 0.25
+            c.yaw += d * 0.5
         }
-        let dist = c.radius * 2.6
+        let dist = (camera == nil ? c.radius : c.reach) * 2.4
         let back = SIMD3<Float>(-sin(c.yaw), 0, -cos(c.yaw))
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.5
-        c.eye.simdPosition = c.centre + back * dist * cos(0.87) + SIMD3(0, dist * sin(0.87), 0)
-        c.eye.simdLook(at: c.centre)
+        SCNTransaction.animationDuration = 0.3
+        c.me.simdEulerAngles = SIMD3(0, atan2(-back.x, -back.z) + .pi, 0)
+        c.eye.simdPosition = mine + back * dist * cos(1.13) + SIMD3(0, dist * sin(1.13), 0)
+        c.eye.simdLook(at: mine)
         SCNTransaction.commit()
     }
 }
