@@ -14,14 +14,17 @@ cd "$(dirname "$0")/.."
 MODE="${1:-device}"
 case "$MODE" in
   device|archive|export|simulator) ;;
-  *) echo "usage: $0 device|archive|export|simulator <build number> [version]" >&2; exit 2 ;;
+  *) echo "usage: $0 device|archive|export|simulator [build number] [version]" >&2; exit 2 ;;
 esac
 # Every TestFlight upload needs a build number that was not used before.
 # The build number is a small whole number (59, 60, ...), the same one the release notes and the What's new card
-# use; the version is 1.0 from build 104, the first App Store version (0.2.0 from build 59 to 103). Give both:
-# Scripts/build-photographair.sh archive 104 1.0
-BUILD_NUMBER="${2:?give the build number, for example 104}"
-MARKETING="${3:-1.0}"
+# use; the version is 1.0 from build 104, the first App Store version (0.2.0 from build 59 to 103).
+# 2026-12-14: both come from the newest release notes entry (Scripts/release-numbers.sh), so nobody types them:
+# Scripts/build-photographair.sh archive
+# Giving them still works (Scripts/build-photographair.sh archive 107 1.0); an archive checks they match the notes.
+read -r NOTES_BUILD NOTES_VERSION < <(Scripts/release-numbers.sh print)
+BUILD_NUMBER="${2:-$NOTES_BUILD}"
+MARKETING="${3:-$NOTES_VERSION}"
 case "$BUILD_NUMBER" in
   ""|*[!0-9]*) echo "Give a whole build number." >&2; exit 2 ;;
 esac
@@ -39,8 +42,15 @@ if [ "$MODE" = export ]; then
   exit
 fi
 # Review 1 of task 139, I2: an archive is made only for the newest release notes entry, with its version.
+# 2026-12-14: the build number is used once and only goes up, the version never goes down, and the archive is made from
+# a commit with nothing left unsaved, so its tag (v<version>-build-<N>) names exactly what was built.
 if [ "$MODE" = archive ]; then
   Scripts/check-release-notes.sh "$BUILD_NUMBER" "$MARKETING"
+  Scripts/release-numbers.sh check "$BUILD_NUMBER" "$MARKETING"
+  if ! git diff --quiet HEAD --; then
+    echo "Commit or set aside the changes first: the archive's tag must name exactly what was built." >&2
+    exit 1
+  fi
 fi
 # Task 81: the key the app sends to the lab with (docs/SYNC.md). It lives in the Mac's Keychain only, never in a
 # file of the repository, and it is never printed: xcodebuild echoes settings given on its command line, so the key
@@ -79,5 +89,10 @@ case "$MODE" in
       mv build/PhotographAir.xcarchive build/PhotographAir-previous.xcarchive
     fi
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -configuration Release -archivePath build/PhotographAir.xcarchive archive
+    TAG=$(Scripts/release-numbers.sh tag "$BUILD_NUMBER" "$MARKETING")
+    if [ "$(git rev-parse -q --verify "$TAG^{commit}" || true)" != "$(git rev-parse HEAD)" ]; then
+      git tag -a "$TAG" -m "PhotographAir $MARKETING (build $BUILD_NUMBER)"
+    fi
+    echo "Archived and tagged $TAG. Push it with build-2 when the release gate has passed (the release steps)."
     ;;
 esac
