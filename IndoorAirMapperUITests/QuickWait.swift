@@ -34,11 +34,21 @@ enum QuickWait {
     /// The pause between two looks. A look itself takes 0.2 to 0.7 s on these screens.
     static let pause: TimeInterval = 0.2
 
-    /// Looks at once, then after every pause, until `condition` holds or `timeout` has passed;
-    /// the last look is made at the deadline, so a condition met just in time still counts.
+    /// How much longer every wait may take on a slow Mac. GitHub's free Macs (3 cores, no graphics chip) draw
+    /// Review in 3D a few times slower than the Studio, and in the trial of 2026-12-13 a different pair of tests
+    /// ran out of time in each run. The checks there set `TEST_RUNNER_UITEST_WAIT_SCALE` (xcodebuild hands it to the
+    /// tests as `UITEST_WAIT_SCALE`); anywhere else it is 1, so a wait that finds its element at once is as quick as
+    /// ever and only a wait that would have failed takes longer.
+    static let slowMacScale: Double = {
+        guard let text = ProcessInfo.processInfo.environment["UITEST_WAIT_SCALE"], let scale = Double(text) else { return 1 }
+        return min(max(scale, 1), 10)
+    }()
+
+    /// Looks at once, then after every pause, until `condition` holds or `timeout` (times `slowMacScale`) has
+    /// passed; the last look is made at the deadline, so a condition met just in time still counts.
     @MainActor
     static func until(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = Date().addingTimeInterval(timeout * slowMacScale)
         while true {
             if condition() { return true }
             let now = Date()
