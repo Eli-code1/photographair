@@ -27,6 +27,7 @@ jobs:
       - name: Release number rules
         run: Scripts/ci/test-release-numbers.sh
       - name: Package suite
+        if: ${{ !cancelled() }}
         run: swift test --package-path Packages/IndoorAirMapperCore --parallel
 
   app:

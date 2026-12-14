@@ -11,7 +11,8 @@ DRY=""
 if [ "${1:-}" = --dry-run ]; then DRY=1; shift; fi
 REF="${1:?give the version tag or commit the gate passed}"
 COUNT="${2:?give the number of screen and app tests that passed}"
-case "$COUNT" in ""|*[!0-9]*) echo "Give the number of tests as a whole number." >&2; exit 2 ;; esac
+case "$COUNT" in ""|*[!0-9]*) echo "Give the number of tests as a whole number above 0." >&2; exit 2 ;; esac
+[ $((10#$COUNT)) -gt 0 ] || { echo "Give the number of tests as a whole number above 0: a pass of no tests is no pass." >&2; exit 2; }
 COMMIT=$(git rev-parse "$REF^{commit}")
 git fetch -q origin build-2
 if ! git merge-base --is-ancestor "$COMMIT" origin/build-2; then

@@ -5,6 +5,7 @@
 #   Scripts/release-numbers.sh print [notes file]                prints "<build> <version>" of the newest entry
 #   Scripts/release-numbers.sh check <build> <version> [commit]  refuses a used or lower build number, or a lower version
 #   Scripts/release-numbers.sh tag <build> <version>             prints the tag name for that build
+#   Scripts/release-numbers.sh clean                             refuses changed or new files not yet committed
 #
 # Used build numbers are read from the tags: v<version>-build-N, build-N and testflight-<version>-N (the two early
 # testflight tags carry a date, not a build number, and are left out).
@@ -25,7 +26,8 @@ used() {
   git tag | while read -r t; do
     case "$t" in
       v*-build-*) v=${t#v}; v=${v%-build-*}; n=${t##*-build-} ;;
-      build-*) v=""; n=${t#build-} ;;
+      # Builds 104 and 105 were version 1.0 before version tags existed (104 was the first App Store version).
+      build-*) n=${t#build-}; v=""; case "$n" in ""|*[!0-9]*) ;; *) [ "$n" -ge 104 ] && v=1.0 ;; esac ;;
       testflight-*-*) v=${t#testflight-}; v=${v%-*}; n=${t##*-} ;;
       *) continue ;;
     esac
@@ -46,7 +48,8 @@ case "${1:-}" in
     ;;
   check)
     B="${2:?give the build number}"; V="${3:?give the version}"; C=$(git rev-parse "${4:-HEAD}^{commit}")
-    case "$B" in *[!0-9]*) echo "Give a whole build number, not $B." >&2; exit 1 ;; esac
+    case "$B" in ""|*[!0-9]*) echo "Give a whole build number, not $B." >&2; exit 1 ;; esac
+    B=$((10#$B))
     [[ "$V" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "Give a version like 1.0 or 1.0.1, not $V." >&2; exit 1; }
     HIGH=0; HIGH_V=""
     while read -r n v t; do
@@ -64,10 +67,20 @@ case "${1:-}" in
     fi
     echo "Build $B, version $V: not used before."
     ;;
+  clean)
+    # A new file not yet committed would still be built into the archive (the app target picks up every file in its
+    # folders), but the tag would name a commit without it.
+    LEFT=$(git status --porcelain --untracked-files=normal)
+    if [ -n "$LEFT" ]; then
+      echo "Commit or set aside these first, so the archive's tag names exactly what was built:" >&2
+      printf '%s\n' "$LEFT" | head -10 >&2
+      exit 1
+    fi
+    ;;
   tag)
     echo "v${3:?give the version}-build-${2:?give the build number}"
     ;;
   *)
-    echo "usage: $0 print [notes] | check <build> <version> [commit] | tag <build> <version>" >&2; exit 2
+    echo "usage: $0 print [notes] | check <build> <version> [commit] | tag <build> <version> | clean" >&2; exit 2
     ;;
 esac

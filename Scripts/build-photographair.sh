@@ -22,7 +22,8 @@ esac
 # 2026-12-14: both come from the newest release notes entry (Scripts/release-numbers.sh), so nobody types them:
 # Scripts/build-photographair.sh archive
 # Giving them still works (Scripts/build-photographair.sh archive 107 1.0); an archive checks they match the notes.
-read -r NOTES_BUILD NOTES_VERSION < <(Scripts/release-numbers.sh print)
+NOTES_BUILD=""; NOTES_VERSION=""
+read -r NOTES_BUILD NOTES_VERSION < <(Scripts/release-numbers.sh print || true) || true
 BUILD_NUMBER="${2:-$NOTES_BUILD}"
 MARKETING="${3:-$NOTES_VERSION}"
 case "$BUILD_NUMBER" in
@@ -47,10 +48,8 @@ fi
 if [ "$MODE" = archive ]; then
   Scripts/check-release-notes.sh "$BUILD_NUMBER" "$MARKETING"
   Scripts/release-numbers.sh check "$BUILD_NUMBER" "$MARKETING"
-  if ! git diff --quiet HEAD --; then
-    echo "Commit or set aside the changes first: the archive's tag must name exactly what was built." >&2
-    exit 1
-  fi
+  Scripts/release-numbers.sh clean
+  BUILT=$(git rev-parse HEAD)
 fi
 # Task 81: the key the app sends to the lab with (docs/SYNC.md). It lives in the Mac's Keychain only, never in a
 # file of the repository, and it is never printed: xcodebuild echoes settings given on its command line, so the key
@@ -90,9 +89,15 @@ case "$MODE" in
     fi
     xcodebuild "${COMMON[@]}" -destination 'generic/platform=iOS' -configuration Release -archivePath build/PhotographAir.xcarchive archive
     TAG=$(Scripts/release-numbers.sh tag "$BUILD_NUMBER" "$MARKETING")
-    if [ "$(git rev-parse -q --verify "$TAG^{commit}" || true)" != "$(git rev-parse HEAD)" ]; then
-      git tag -a "$TAG" -m "PhotographAir $MARKETING (build $BUILD_NUMBER)"
+    # The tag goes on the commit that was built; anything committed or changed meanwhile means it can't be named.
+    if [ "$(git rev-parse HEAD)" != "$BUILT" ] || ! Scripts/release-numbers.sh clean; then
+      echo "The worktree changed while the archive was made, so it isn't tagged. Archive again from a quiet worktree." >&2
+      exit 1
     fi
-    echo "Archived and tagged $TAG. Push it with build-2 when the release gate has passed (the release steps)."
+    if [ "$(git rev-parse -q --verify "$TAG^{commit}" || true)" != "$BUILT" ]; then
+      git tag -a "$TAG" "$BUILT" -m "PhotographAir $MARKETING (build $BUILD_NUMBER)"
+    fi
+    echo "Archived and tagged $TAG. With the release gate passed: push build-2, record the pass"
+    echo "(Scripts/ci/record-gate-pass.sh $TAG <tests passed>), then push $TAG."
     ;;
 esac
