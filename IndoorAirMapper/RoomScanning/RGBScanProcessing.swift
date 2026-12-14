@@ -70,6 +70,34 @@ struct RGBCaptureFile: Codable, Sendable {
 }
 
 enum RGBConvert {
+    /// ARKit's floor, only when it really is the floor: the biggest surface ARKit calls floor that sits 0.7 to
+    /// 2.2 m under the iPhone's usual height and has few points under it (a real floor had 2 percent 15 cm under
+    /// it, the wrong one 18). On Eli's 2026-12-13 scan ARKit
+    /// called a 1 by 1.2 m surface 65 cm above the floor "floor"; the app trusted it and drew every line too high.
+    /// `heights`: the points' heights; `cameraHeights`: the iPhone's; both in the planes' own up axis.
+    static func trustedFloor(_ planes: [RGBCaptureFile.Plane], heights: [Double], cameraHeights: [Double]) -> Double? {
+        let cams = cameraHeights.sorted()
+        guard !cams.isEmpty else { return nil }
+        let held = cams[cams.count / 2]
+        let cands = planes.filter { $0.horizontal && $0.kind == "floor" }
+            .sorted { $0.width * $0.height > $1.width * $1.height }
+        for p in cands {
+            let y = Double(p.transformColumnMajor[13])
+            guard held - y >= 0.7, held - y <= 2.2 else { continue }
+            if heights.count >= 100 {
+                let below = heights.filter { $0 < y - 0.15 }.count
+                guard Double(below) / Double(heights.count) < 0.08 else { continue }
+            }
+            return y
+        }
+        return nil
+    }
+
+    static func trustedFloor(_ planes: [RGBCaptureFile.Plane], points P: [SIMD3<Double>],
+                             frames: [RGBRoomFit.Frame]) -> Double? {
+        trustedFloor(planes, heights: P.map(\.z), cameraHeights: frames.map(\.position.z))
+    }
+
     // ARKit world (y up) to the fit's world (z up): (x, y, z) -> (x, -z, y). Camera: flip y and z.
     static let A = simd_double3x3(rows: [SIMD3(1, 0, 0), SIMD3(0, 0, -1), SIMD3(0, 1, 0)])
     static let flip = simd_double3x3(diagonal: SIMD3(1, -1, -1))
@@ -184,8 +212,7 @@ enum RGBCoach {
             return finish()
         }
         let locked: Double? = m.thetas.count >= 3 ? quarterMedian(m.thetas) : nil
-        let arkitFloorNow = planes.filter { $0.horizontal && $0.kind == "floor" }
-            .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
+        let arkitFloorNow = RGBConvert.trustedFloor(planes, points: P, frames: frames)
         let full = RGBRoomFit.fitPoints(P, frames: frames, theta: locked, floor: arkitFloorNow)
         guard full.ok, let walls = full.walls, let rot = full.rot, walls.count >= 3 else {
             m.percent = max(m.percent, 10)
@@ -242,8 +269,7 @@ enum RGBCoach {
             }
         }
         // ARKit's own floor, when it has found one, is steadier than the floor from the points.
-        let arkitFloor = planes.filter { $0.horizontal && $0.kind == "floor" }
-            .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
+        let arkitFloor = arkitFloorNow
         let floorZ = arkitFloor ?? full.floor ?? P.map(\.z).min() ?? 0
         // Heights for the edges drawn in the room: held unless they move by 15 cm. ARKit rarely finds points on a
         // plain ceiling, so without one the top edge sits 2.4 m up.
@@ -652,8 +678,7 @@ enum RGBProcess {
         var methods: [RGBScanResult.Method] = []
         progress("Finding walls from the points")
         let t0 = Date()
-        let arkitFloor = (capture.planes ?? []).filter { $0.horizontal && $0.kind == "floor" }
-            .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
+        let arkitFloor = RGBConvert.trustedFloor(capture.planes ?? [], points: P, frames: frames)
         let pointsOnly = RGBRoomFit.fitPoints(P, frames: frames, floor: arkitFloor)
         let pointsSeconds = Date().timeIntervalSince(t0)
         let pictures = capture.frames.map(\.jpeg)

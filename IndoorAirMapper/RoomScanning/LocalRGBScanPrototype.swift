@@ -99,7 +99,8 @@ struct LocalRGBScanPrototypeView: View {
     private var scanning: some View {
         ZStack(alignment: .top) {
             LiveEdgesView(session: capture.session, coach: capture.coach, live: capture.liveWalls,
-                          floorY: capture.liveFloor ?? capture.floorGuess, surfaces: capture.liveSurfaces)
+                          floorY: capture.liveFloor ?? capture.floorGuess, surfaces: capture.liveSurfaces,
+                          traced: capture.traced)
                 .ignoresSafeArea()
                 .accessibilityLabel("Live camera with the room's edges drawn in")
             VStack(spacing: 10) {
@@ -164,15 +165,26 @@ struct LocalRGBScanPrototypeView: View {
 
 // MARK: - the room's edges over the camera
 
-/// White lines on the room's edges as the iPhone finds them, the way the LiDAR scan draws them: along the floor and
-/// the ceiling of each wall the room will have when you finish, and down each corner. Measured walls are solid,
-/// walls still guessed are faint.
+/// The traced wall lines to draw: wall feet (fit world ends), corners, and the heights they were traced at.
+struct TracedLines: Sendable {
+    var walls: [(SIMD2<Double>, SIMD2<Double>, Bool)] = []
+    var corners: [SIMD2<Double>] = []
+    var floorZ = 0.0
+    var ceilingZ = 0.0
+}
+
+/// White lines on the room's edges as the iPhone finds them, the way the LiDAR scan draws them: along the top and
+/// the foot of each wall the pictures have shown, and down each corner where two of them meet. Until a picture has
+/// shown a wall's edge, ARKit's own wall surfaces. Never the fitting's guesses: those cut through the middle of
+/// the room and didn't follow the edges the iPhone pointed at (Eli, 2026-12-13: "Where you just point it at the
+/// corner and lines trace the edge").
 private struct LiveEdgesView: UIViewRepresentable {
     let session: ARSession
     let coach: RGBCoachState
     let live: RGBLiveWalls.Result
     let floorY: Double?
     let surfaces: [RGBCaptureFile.Plane]
+    let traced: TracedLines
 
     final class Coordinator {
         let root = SCNNode()
@@ -213,17 +225,19 @@ private struct LiveEdgesView: UIViewRepresentable {
                 c.root.addChildNode(Self.line(low[k], topPts[k], .white))
             }
         }
-        // The walls the room will have when you finish (the coach's look at the points, the same fitting as the
-        // result): measured walls solid, walls still guessed faint, along the floor and the ceiling and down each
-        // corner. Until the coach has a room, ARKit's own wall surfaces. (Drawing only ARKit's surfaces left the
-        // lines unrelated to what was being captured: Eli, 2026-12-13.)
-        let faint = UIColor.white.withAlphaComponent(0.35)
-        var segs: [(SIMD2<Double>, SIMD2<Double>, Bool)] = []
-        if coach.walls.count >= 3 {
-            segs = coach.walls.map { ($0.a, $0.b, $0.state == .settled) }
-        } else {
-            segs = live.walls.map { ($0.a, $0.b, true) }
+        // The walls traced from the pictures, at the heights they were traced with.
+        if !traced.walls.isEmpty {
+            for (a, b, _) in traced.walls {
+                c.root.addChildNode(Self.line(pt(a, traced.floorZ), pt(b, traced.floorZ), .white))
+                c.root.addChildNode(Self.line(pt(a, traced.ceilingZ), pt(b, traced.ceilingZ), .white))
+            }
+            for e in traced.corners {
+                c.root.addChildNode(Self.line(pt(e, traced.floorZ), pt(e, traced.ceilingZ), .white))
+            }
+            return
         }
+        let faint = UIColor.white.withAlphaComponent(0.35)
+        let segs: [(SIMD2<Double>, SIMD2<Double>, Bool)] = live.walls.map { ($0.a, $0.b, true) }
         for (a, b, solid) in segs {
             let col = solid ? UIColor.white : faint
             c.root.addChildNode(Self.line(pt(a, floor), pt(b, floor), col))
@@ -249,7 +263,9 @@ private struct LiveEdgesView: UIViewRepresentable {
         let surf = surfaces.map { String(format: "%.1f,%.1f,%.1f,%.1f,%.2f", $0.transformColumnMajor[12],
                                          $0.transformColumnMajor[14], $0.width, $0.height,
                                          $0.transformColumnMajor[13]) }.joined(separator: ";")
-        return [walls, lw, target, surf, String(format: "%.2f|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0, floorY ?? 0)]
+        let tr = traced.walls.map { f2($0.0) + f2($0.1) }.joined(separator: ";") + "/" + traced.corners.map(f2).joined(separator: ";")
+            + String(format: "/%.2f,%.2f", traced.floorZ, traced.ceilingZ)
+        return [walls, lw, target, surf, tr, String(format: "%.2f|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0, floorY ?? 0)]
             .joined(separator: "|")
     }
 
@@ -835,6 +851,15 @@ final class LocalRGBScanCapture {
     /// next one (its walls, its coach or its busy flags).
     private var walk = 0
     private var seamWalls: [(SIMD2<Double>, SIMD2<Double>, Double)] = []
+    /// The wall lines traced from the pictures, the way the LiDAR scan traces them (RGBEdgeTracer.swift): where
+    /// each picture shows a wall meeting the ceiling or the floor. Labelled about three times a second.
+    private(set) var tracer: RGBEdgeTracer?
+    /// What the tracer shows right now (worked out when a picture is added, with ARKit's points).
+    private(set) var traced = TracedLines()
+    @ObservationIgnored private var wallLabels: RGBWallLabels?
+    @ObservationIgnored private var labelsLoading = false
+    @ObservationIgnored private var traceBusy = false
+    @ObservationIgnored private var lastTraceTime: TimeInterval = 0
     private(set) var isScanning = false
     private(set) var sessionLive = false
     private(set) var processing: String?
@@ -905,6 +930,10 @@ final class LocalRGBScanCapture {
         floorGuess = nil
         seamMap = RGBSeamMap()
         seamBusy = false
+        tracer = nil
+        traced = TracedLines()
+        traceBusy = false
+        lastTraceTime = 0
         coaching = false
         walk += 1
         seamWalls = []
@@ -931,6 +960,7 @@ final class LocalRGBScanCapture {
         guard isScanning, let frame = session.currentFrame, frame.timestamp != lastPointTime else { return }
         lastPointTime = frame.timestamp
         guard case .normal = frame.camera.trackingState else { return }
+        traceEdges(frame)
         let newest = nextFrameId - 1
         if let cloud = frame.rawFeaturePoints {
             for (i, point) in cloud.points.enumerated() {
@@ -980,8 +1010,9 @@ final class LocalRGBScanCapture {
             let planes = currentPlanes()
             liveSurfaces = planes.filter { $0.kind == "table" || $0.kind == "seat" }
             liveWalls = RGBLiveWalls.find(planes: planes, theta: coach.theta, outline: coach.outline, seams: seamWalls)
-            liveFloor = planes.filter { $0.horizontal && $0.kind == "floor" }
-                .max { $0.width * $0.height < $1.width * $1.height }.map { Double($0.transformColumnMajor[13]) }
+            liveFloor = RGBConvert.trustedFloor(planes, heights: worldPoints.values.map { Double($0.0.y) },
+                                                cameraHeights: frames.map { Double($0.cameraToWorldColumnMajor[13]) }
+                                                    + [Double(pose.columns.3.y)])
             // Until ARKit names the floor, the lines are drawn on the lowest level surface well below the iPhone,
             // or 1.35 m below it (held in the hand): without a floor no wall line showed for the first half
             // minute of Eli's 2026-12-12 scan. Only the drawing uses this guess, never the measuring.
@@ -1081,6 +1112,51 @@ final class LocalRGBScanCapture {
             self.seamBusy = false
             guard self.isScanning else { return }
             self.seamMap.add(segs, frame: fit, imageW: w, imageH: h, floorZ: floorZ)
+        }
+    }
+
+    /// Labels this camera picture (off the main thread) and adds its wall edges to the traced lines.
+    private func traceEdges(_ frame: ARFrame) {
+        guard frame.timestamp - lastTraceTime >= 0.3, !traceBusy else { return }
+        guard let labeller = wallLabels else {
+            if !labelsLoading {
+                labelsLoading = true
+                Task {
+                    let loaded = await Task.detached(priority: .utility) { RGBWallLabels() }.value
+                    self.wallLabels = loaded
+                }
+            }
+            return
+        }
+        guard let floorZ = coach.floorZ ?? liveFloor ?? floorGuess else { return }
+        let theta = coach.theta ?? liveWalls.theta ?? 0
+        let ceilingZ = coach.ceilingZ ?? floorZ + 2.4
+        let k = frame.camera.intrinsics
+        let res = frame.camera.imageResolution
+        let fit = RGBConvert.fitFrame(cameraToWorld: Self.columns(frame.camera.transform),
+                                      intrinsics: [k.columns.0.x, k.columns.0.y, k.columns.0.z, k.columns.1.x, k.columns.1.y,
+                                                   k.columns.1.z, k.columns.2.x, k.columns.2.y, k.columns.2.z],
+                                      width: Int(res.width), height: Int(res.height))
+        let turns = RGBDepth.uprightTurns(fit)
+        nonisolated(unsafe) let buffer = frame.capturedImage
+        traceBusy = true
+        lastTraceTime = frame.timestamp
+        let mine = walk
+        Task {
+            let picture = await Task.detached(priority: .utility) { () -> RGBEdgeTracer.Picture? in
+                guard let labels = labeller.labels(buffer, turns: turns) else { return nil }
+                return RGBEdgeTracer.picture(labels, frame: fit)
+            }.value
+            guard self.walk == mine else { return }
+            self.traceBusy = false
+            guard self.isScanning, let picture else { return }
+            var t = self.tracer ?? RGBEdgeTracer(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ)
+            t.update(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ)
+            t.add(picture)
+            self.tracer = t
+            let points = self.worldPoints.values.map { RGBConvert.fitPoint($0.0) }
+            let shown = t.shown(points: points)
+            self.traced = TracedLines(walls: shown.walls, corners: shown.corners, floorZ: t.floorZ, ceilingZ: t.ceilingZ)
         }
     }
 
