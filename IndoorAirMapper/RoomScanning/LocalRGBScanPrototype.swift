@@ -1010,7 +1010,7 @@ final class LocalRGBScanCapture {
             let planes = currentPlanes()
             liveSurfaces = planes.filter { $0.kind == "table" || $0.kind == "seat" }
             liveWalls = RGBLiveWalls.find(planes: planes, theta: coach.theta, outline: coach.outline, seams: seamWalls)
-            liveFloor = RGBConvert.trustedFloor(planes, heights: worldPoints.values.map { Double($0.0.y) },
+            liveFloor = RGBConvert.trustedFloor(planes, points: worldPoints.values.map { (SIMD2(Double($0.0.x), Double($0.0.z)), Double($0.0.y)) },
                                                 cameraHeights: frames.map { Double($0.cameraToWorldColumnMajor[13]) }
                                                     + [Double(pose.columns.3.y)])
             // Until ARKit names the floor, the lines are drawn on the lowest level surface well below the iPhone,

@@ -97,56 +97,66 @@ struct RGBEdgeTracer: Sendable {
         return Picture(origin: f.position, top: rays[0], bottom: rays[1])
     }
 
-    /// The edge runs of one picture, as room pieces: (axis, offset, lo, hi, top).
-    static func pieces(_ p: Picture, theta: Double, floorZ: Double, ceilingZ: Double) -> [(Int, Double, Double, Double, Bool)] {
+    /// Straight runs of one picture's edges laid at the floor's and the ceiling's height, in any direction: world
+    /// ends and whether it is a top edge. A run breaks at a jump of more than 35 cm (another surface) or where a
+    /// point strays more than 6 cm from the line.
+    static func runs(_ p: Picture, floorZ: Double, ceilingZ: Double) -> [(SIMD2<Double>, SIMD2<Double>, Bool)] {
         let o = p.origin
-        let c = cos(theta), s = sin(theta)
         func lay(_ d: SIMD3<Double>, _ z: Double) -> SIMD2<Double>? {
             guard abs(d.z) > 0.04 else { return nil }
             let t = (z - o.z) / d.z
             guard t > 0.2 else { return nil }
             let q = o + t * d
-            let r = SIMD2(q.x - o.x, q.y - o.y)
-            guard simd_length(r) < 7 else { return nil }
-            let rx: Double = c * q.x + s * q.y
-            let ry: Double = c * q.y - s * q.x
-            return SIMD2(rx, ry)  // room directions
+            guard simd_length(SIMD2(q.x - o.x, q.y - o.y)) < 7 else { return nil }
+            return SIMD2(q.x, q.y)
         }
-        var out: [(Int, Double, Double, Double, Bool)] = []
+        func straight(_ pts: ArraySlice<SIMD2<Double>?>) -> Bool {
+            guard let a = pts.first!, let b = pts.last!, simd_distance(a, b) > 0.15 else { return true }
+            let d = simd_normalize(b - a), n = SIMD2(-d.y, d.x)
+            return pts.allSatisfy { q in q.map { abs(simd_dot($0 - a, n)) <= 0.06 } ?? false }
+        }
+        var out: [(SIMD2<Double>, SIMD2<Double>, Bool)] = []
         for top in [true, false] {
             let run: [SIMD2<Double>?] = (top ? p.top : p.bottom).map { $0.flatMap { lay($0, top ? ceilingZ : floorZ) } }
-            // straight runs along a room direction
             var i = 0
             while i < run.count {
-                guard let a = run[i] else { i += 1; continue }
+                guard run[i] != nil else { i += 1; continue }
                 var j = i
-                var axis = -1
-                while j + 1 < run.count, let b = run[j + 1] {
-                    let d = b - (run[j] ?? b)
-                    if simd_length(d) > 0.35 { break }  // a jump: another surface
-                    if simd_length(b - a) > 0.15 {
-                        let ax = abs(b.x - a.x) >= abs(b.y - a.y) ? 0 : 1
-                        if axis == -1 { axis = ax }
-                        let across = ax == 0 ? abs(b.y - a.y) : abs(b.x - a.x)
-                        let along = ax == 0 ? abs(b.x - a.x) : abs(b.y - a.y)
-                        if ax != axis || across > 0.08 + 0.18 * along { break }
-                    }
+                while j + 1 < run.count, let b = run[j + 1], simd_distance(b, run[j]!) <= 0.35, straight(run[i...(j + 1)]) {
                     j += 1
                 }
-                if axis >= 0, j > i {
-                    let pts = (i...j).compactMap { run[$0] }
-                    let alongs = pts.map { axis == 0 ? $0.x : $0.y }
-                    let acrosses = pts.map { axis == 0 ? $0.y : $0.x }.sorted()
-                    let lo = alongs.min()!, hi = alongs.max()!
-                    if hi - lo >= 0.25 {
-                        out.append((axis, acrosses[acrosses.count / 2], lo, hi, top))
-                    }
-                }
-                i = max(j, i) + 1
+                if let a = run[i], let b = run[j], simd_distance(a, b) >= 0.25 { out.append((a, b, top)) }
+                i = j + 1
             }
         }
         return out
     }
+
+    /// The runs of one picture that lie along the room's directions (within 12 degrees), as room pieces: (axis,
+    /// offset, lo, hi, top).
+    static func pieces(_ p: Picture, theta: Double, floorZ: Double, ceilingZ: Double) -> [(Int, Double, Double, Double, Bool)] {
+        let c = cos(theta), s = sin(theta)
+        func room(_ q: SIMD2<Double>) -> SIMD2<Double> {
+            let rx: Double = c * q.x + s * q.y
+            let ry: Double = c * q.y - s * q.x
+            return SIMD2(rx, ry)
+        }
+        return runs(p, floorZ: floorZ, ceilingZ: ceilingZ).compactMap { wa, wb, top in
+            let a = room(wa), b = room(wb), d = b - a
+            let axis = abs(d.x) >= abs(d.y) ? 0 : 1
+            let along = axis == 0 ? abs(d.x) : abs(d.y), across = axis == 0 ? abs(d.y) : abs(d.x)
+            guard across <= tan(12 * Double.pi / 180) * along else { return nil }
+            let off = axis == 0 ? (a.y + b.y) / 2 : (a.x + b.x) / 2
+            let lo = axis == 0 ? min(a.x, b.x) : min(a.y, b.y), hi = axis == 0 ? max(a.x, b.x) : max(a.y, b.y)
+            return (axis, off, lo, hi, top)
+        }
+    }
+
+    /// The room's direction from the edges themselves (length-weighted, folded to a quarter turn), once 2 m of
+    /// straight top edges have been seen: the fitting's direction was missing (0) early in Eli's 2026-12-13 scan
+    /// and off on its sparse points, and the tracer then dropped nearly every real edge.
+    private var dirC = 0.0, dirS = 0.0, dirWeight = 0.0
+    var ownTheta: Double? { dirWeight >= 2 ? atan2(dirS, dirC) / 4 : nil }
 
     /// Adds one picture.
     mutating func add(_ L: Labels, frame f: RGBRoomFit.Frame) { add(Self.picture(L, frame: f)) }
@@ -155,11 +165,28 @@ struct RGBEdgeTracer: Sendable {
     mutating func add(_ p: Picture) {
         stored.append(p)
         if stored.count > Self.maxStored { stored.removeFirst(stored.count - Self.maxStored) }
-        absorb(p)
+        for (a, b, top) in Self.runs(p, floorZ: floorZ, ceilingZ: ceilingZ) where top {
+            let d = b - a, len = simd_length(d)
+            guard len >= 0.4 else { continue }
+            let ang = 4 * atan2(d.y, d.x)
+            dirC += len * cos(ang); dirS += len * sin(ang); dirWeight += len
+        }
+        let before = theta
+        if let own = ownTheta, abs(remainder(own - theta, .pi / 2)) > 2 * .pi / 180 {
+            theta = own
+        }
+        if theta != before {
+            walls = []; pictures = 0
+            for q in stored { absorb(q) }
+        } else {
+            absorb(p)
+        }
     }
 
-    /// Lays every picture again when the room's direction (2 degrees), floor or ceiling (4 cm) has moved.
-    mutating func update(theta newTheta: Double, floorZ newFloor: Double, ceilingZ newCeiling: Double) {
+    /// Lays every picture again when the floor or ceiling (4 cm) has moved, or the room's direction (2 degrees)
+    /// while the edges haven't given their own yet.
+    mutating func update(theta suggested: Double, floorZ newFloor: Double, ceilingZ newCeiling: Double) {
+        let newTheta = ownTheta ?? suggested
         let dt = abs(remainder(newTheta - theta, .pi / 2))
         guard dt > 2 * .pi / 180 || abs(newFloor - floorZ) > 0.04 || abs(newCeiling - ceilingZ) > 0.04 else { return }
         theta = newTheta; floorZ = newFloor; ceilingZ = newCeiling

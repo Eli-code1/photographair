@@ -70,32 +70,45 @@ struct RGBCaptureFile: Codable, Sendable {
 }
 
 enum RGBConvert {
-    /// ARKit's floor, only when it really is the floor: the biggest surface ARKit calls floor that sits 0.7 to
-    /// 2.2 m under the iPhone's usual height and has few points under it (a real floor had 2 percent 15 cm under
-    /// it, the wrong one 18). On Eli's 2026-12-13 scan ARKit
-    /// called a 1 by 1.2 m surface 65 cm above the floor "floor"; the app trusted it and drew every line too high.
-    /// `heights`: the points' heights; `cameraHeights`: the iPhone's; both in the planes' own up axis.
-    static func trustedFloor(_ planes: [RGBCaptureFile.Plane], heights: [Double], cameraHeights: [Double]) -> Double? {
+    /// ARKit's floor, only when it really is the floor: of the surfaces ARKit calls floor that sit 0.7 to 2.2 m
+    /// under the iPhone's usual height, the lowest with no flat layer of points under it. On Eli's 2026-12-13 scan
+    /// ARKit called a 1 by 1.2 m surface 65 cm above the floor "floor" (the iPhone 0.5 m above it); the app trusted
+    /// it and drew every line too high. A layer is 1.5 percent of the points or more within 10 cm of one height, 15
+    /// cm or more lower, over three one-metre squares or more: scattered points under a real floor (a glossy floor
+    /// mirrors the room, 0.4 percent on Eli's scan p) are not one.
+    /// `points`: (horizontal place, height); `cameraHeights`: the iPhone's; both in the planes' own up axis.
+    static func trustedFloor(_ planes: [RGBCaptureFile.Plane], points: [(SIMD2<Double>, Double)],
+                             cameraHeights: [Double]) -> Double? {
         let cams = cameraHeights.sorted()
         guard !cams.isEmpty else { return nil }
         let held = cams[cams.count / 2]
         let cands = planes.filter { $0.horizontal && $0.kind == "floor" }
-            .sorted { $0.width * $0.height > $1.width * $1.height }
-        for p in cands {
-            let y = Double(p.transformColumnMajor[13])
-            guard held - y >= 0.7, held - y <= 2.2 else { continue }
-            if heights.count >= 100 {
-                let below = heights.filter { $0 < y - 0.15 }.count
-                guard Double(below) / Double(heights.count) < 0.08 else { continue }
+            .map { Double($0.transformColumnMajor[13]) }
+            .filter { held - $0 >= 0.7 && held - $0 <= 2.2 }
+            .sorted()
+        for y in cands {
+            var bands: [Int: (count: Int, squares: Set<SIMD2<Int>>)] = [:]
+            for (xy, z) in points where z < y - 0.15 && held - z <= 2.2 {
+                let b = Int((z / 0.05).rounded(.down))
+                var e = bands[b] ?? (0, [])
+                e.count += 1
+                e.squares.insert(SIMD2(Int(xy.x.rounded(.down)), Int(xy.y.rounded(.down))))
+                bands[b] = e
             }
-            return y
+            // a band with the one above it (10 cm), so a layer on a band's edge isn't split in two
+            let layer = bands.contains { b, e in
+                let up = bands[b + 1] ?? (0, [])
+                return e.count + up.count >= max(10, Int(0.015 * Double(points.count)))
+                    && e.squares.union(up.squares).count >= 3
+            }
+            if !layer { return y }
         }
         return nil
     }
 
     static func trustedFloor(_ planes: [RGBCaptureFile.Plane], points P: [SIMD3<Double>],
                              frames: [RGBRoomFit.Frame]) -> Double? {
-        trustedFloor(planes, heights: P.map(\.z), cameraHeights: frames.map(\.position.z))
+        trustedFloor(planes, points: P.map { (SIMD2($0.x, $0.y), $0.z) }, cameraHeights: frames.map(\.position.z))
     }
 
     // ARKit world (y up) to the fit's world (z up): (x, y, z) -> (x, -z, y). Camera: flip y and z.
