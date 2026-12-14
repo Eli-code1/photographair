@@ -147,6 +147,13 @@ struct LocalRGBScanPrototypeView: View {
             }
         }
         .task {
+            // ARKit's points every camera frame (the picture loop above reads only twice a second)
+            while capture.isScanning && !Task.isCancelled {
+                capture.readPoints()
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+        }
+        .task {
             while capture.isScanning && !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1.5))
                 await capture.coachTick()
@@ -158,8 +165,8 @@ struct LocalRGBScanPrototypeView: View {
 // MARK: - the room's edges over the camera
 
 /// White lines on the room's edges as the iPhone finds them, the way the LiDAR scan draws them: along the floor and
-/// the ceiling of every wall ARKit has found, and down each corner where two of them meet. Walls of the outline that
-/// are found from the pictures' floor edges too; guessed walls aren't drawn.
+/// the ceiling of each wall the room will have when you finish, and down each corner. Measured walls are solid,
+/// walls still guessed are faint.
 private struct LiveEdgesView: UIViewRepresentable {
     let session: ARSession
     let coach: RGBCoachState
@@ -206,25 +213,37 @@ private struct LiveEdgesView: UIViewRepresentable {
                 c.root.addChildNode(Self.line(low[k], topPts[k], .white))
             }
         }
-        // ARKit's walls: solid lines along the floor and the ceiling, and down every corner.
-        let faint = UIColor.white.withAlphaComponent(0.4)
-        for w in live.walls {
-            c.root.addChildNode(Self.line(pt(w.a, floor), pt(w.b, floor), .white))
-            c.root.addChildNode(Self.line(pt(w.a, top), pt(w.b, top), .white))
-            for e in [w.a, w.b] where !live.corners.contains(where: { simd_distance($0, e) < 0.05 }) {
-                c.root.addChildNode(Self.line(pt(e, floor), pt(e, top), faint))
+        // The walls the room will have when you finish (the coach's look at the points, the same fitting as the
+        // result): measured walls solid, walls still guessed faint, along the floor and the ceiling and down each
+        // corner. Until the coach has a room, ARKit's own wall surfaces. (Drawing only ARKit's surfaces left the
+        // lines unrelated to what was being captured: Eli, 2026-12-13.)
+        let faint = UIColor.white.withAlphaComponent(0.35)
+        var segs: [(SIMD2<Double>, SIMD2<Double>, Bool)] = []
+        if coach.walls.count >= 3 {
+            segs = coach.walls.map { ($0.a, $0.b, $0.state == .settled) }
+        } else {
+            segs = live.walls.map { ($0.a, $0.b, true) }
+        }
+        for (a, b, solid) in segs {
+            let col = solid ? UIColor.white : faint
+            c.root.addChildNode(Self.line(pt(a, floor), pt(b, floor), col))
+            c.root.addChildNode(Self.line(pt(a, top), pt(b, top), col))
+        }
+        var ends: [(SIMD2<Double>, Bool)] = []
+        for (a, b, solid) in segs {
+            for e in [a, b] {
+                if let k = ends.firstIndex(where: { simd_distance($0.0, e) < 0.05 }) { ends[k].1 = ends[k].1 || solid }
+                else { ends.append((e, solid)) }
             }
         }
-        for k in live.corners {
-            c.root.addChildNode(Self.line(pt(k, floor), pt(k, top), .white))
+        for (e, solid) in ends {
+            c.root.addChildNode(Self.line(pt(e, floor), pt(e, top), solid ? .white : faint))
         }
-        // Only walls actually found are drawn over the camera: the outline's guessed walls cut lines through the
-        // middle of the room in Eli's recording (2026-12-12).
     }
 
     private var signature: String {
         let f2 = { (v: SIMD2<Double>) in String(format: "%.2f,%.2f", v.x, v.y) }
-        let walls = coach.walls.map { f2($0.a) + f2($0.b) }.joined(separator: ";")
+        let walls = coach.walls.map { f2($0.a) + f2($0.b) + ($0.state == .settled ? "s" : "g") }.joined(separator: ";")
         let lw = live.walls.map { f2($0.a) + f2($0.b) }.joined(separator: ";") + "/" + live.corners.map(f2).joined(separator: ";")
         let target = "-"
         let surf = surfaces.map { String(format: "%.1f,%.1f,%.1f,%.1f,%.2f", $0.transformColumnMajor[12],
@@ -364,6 +383,8 @@ private struct MiniRoomModel: UIViewRepresentable {
         let top = coach.ceilingZ ?? floor + 2.4
         let key = String(format: "%.2f|%.2f|", floor, top)
             + live.walls.map { String(format: "%.2f,%.2f,%.2f,%.2f", $0.a.x, $0.a.y, $0.b.x, $0.b.y) }.joined(separator: ";")
+            + "|" + coach.walls.map { String(format: "%.2f,%.2f,%.2f,%.2f,%d", $0.a.x, $0.a.y, $0.b.x, $0.b.y,
+                                                $0.state == .settled ? 1 : 0) }.joined(separator: ";")
             + "|" + coach.outline.map { String(format: "%.2f,%.2f", $0.x, $0.y) }.joined(separator: ";")
             + "|" + coach.furniture.map { String(format: "%.1f,%.1f", $0.corners[0].x, $0.corners[0].y) }.joined(separator: ";")
             + "|\(surfaces.count)"
@@ -388,17 +409,21 @@ private struct MiniRoomModel: UIViewRepresentable {
                 n.simdPosition = SIMD3(0, Float(floor) - 0.02, 0)
                 c.content.addChildNode(n)
             }
-            // Walls found: full height. Walls only guessed from the outline: a low kerb, so the room's shape shows
-            // without pretending a wall is there.
-            for w in live.walls {
-                if let n = panel(w.a, w.b, floor: floor, top: top, color: UIColor(white: 0.85, alpha: 1)) {
-                    c.content.addChildNode(n)
+            // The same walls as over the camera: measured ones full height, guessed ones a low kerb, so the room's
+            // shape shows without pretending a wall is there. Until the coach has a room, ARKit's own walls.
+            if coach.walls.count >= 3 {
+                for w in coach.walls {
+                    let settled = w.state == .settled
+                    if let n = panel(w.a, w.b, floor: floor, top: settled ? top : floor + 0.25,
+                                     color: UIColor(white: settled ? 0.85 : 0.6, alpha: 1)) {
+                        c.content.addChildNode(n)
+                    }
                 }
-            }
-            let liveSegs = live.walls.map { ($0.a, $0.b, 1.0) }
-            for w in coach.walls where RGBCoach.surfaceCover((w.a, w.b), liveSegs) <= 0.5 {
-                if let n = panel(w.a, w.b, floor: floor, top: floor + 0.25, color: UIColor(white: 0.6, alpha: 1)) {
-                    c.content.addChildNode(n)
+            } else {
+                for w in live.walls {
+                    if let n = panel(w.a, w.b, floor: floor, top: top, color: UIColor(white: 0.85, alpha: 1)) {
+                        c.content.addChildNode(n)
+                    }
                 }
             }
             for p in coach.furniture {
@@ -790,6 +815,10 @@ final class LocalRGBScanCapture {
     /// the grid above keeps only the first guess (the iPhone's points sat 11 to 16 cm from the LiDAR walls).
     private var tracks: [UInt64: RGBCaptureFile.Track] = [:]
     private static let maxTracks = 150000
+    private var lastPointTime: TimeInterval = 0
+    private var denseFrames: [RGBCaptureFile.Frame] = []
+    private var lastDenseTime: TimeInterval = 0
+    private static let maxDense = 900
     private var lastSamplePose: simd_float4x4?
     private var lastSampleTime: TimeInterval = 0
     private var sampleInterval: TimeInterval = 0.45
@@ -886,11 +915,52 @@ final class LocalRGBScanCapture {
         nextFrameId = 0
         worldPoints.removeAll(keepingCapacity: true)
         tracks.removeAll(keepingCapacity: true)
+        denseFrames.removeAll(keepingCapacity: true)
+        lastPointTime = 0
+        lastDenseTime = 0
         lastSamplePose = nil
         lastSampleTime = 0
         sampleInterval = 0.45
         firstTimestamp = nil
         lastTimestamp = nil
+    }
+
+    /// ARKit's points at camera rate, and a small picture five times a second for the depth-from-matching test
+    /// (the 2-second pictures above often share nothing with their neighbours).
+    func readPoints() {
+        guard isScanning, let frame = session.currentFrame, frame.timestamp != lastPointTime else { return }
+        lastPointTime = frame.timestamp
+        guard case .normal = frame.camera.trackingState else { return }
+        let newest = nextFrameId - 1
+        if let cloud = frame.rawFeaturePoints {
+            for (i, point) in cloud.points.enumerated() {
+                guard point.x.isFinite, point.y.isFinite, point.z.isFinite, simd_length(point) < 1000 else { continue }
+                let id = cloud.identifiers[i]
+                if tracks[id] != nil { tracks[id]!.add(point) }
+                else if tracks.count < Self.maxTracks { tracks[id] = .init(point) }
+                guard worldPoints.count < Self.maxPoints else { continue }
+                let cell = GridCell(x: Int(floor(point.x / 0.045)), y: Int(floor(point.y / 0.045)), z: Int(floor(point.z / 0.045)))
+                if worldPoints[cell] == nil { worldPoints[cell] = (point, newest) }
+            }
+        }
+        if frame.timestamp - lastDenseTime >= 0.2, denseFrames.count < Self.maxDense {
+            let image = CIImage(cvPixelBuffer: frame.capturedImage)
+            let scale = min(1, 640 / max(image.extent.width, image.extent.height))
+            let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            let extent = scaled.extent.integral
+            if let jpeg = imageContext.jpegRepresentation(
+                of: scaled.clampedToExtent().cropped(to: extent), colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.7]) {
+                let k = frame.camera.intrinsics, sc = Float(scale)
+                denseFrames.append(.init(uptimeSeconds: frame.timestamp, jpeg: jpeg, width: Int(extent.width),
+                                         height: Int(extent.height),
+                                         intrinsicsColumnMajor: [k.columns.0.x * sc, k.columns.0.y * sc, k.columns.0.z,
+                                                                 k.columns.1.x * sc, k.columns.1.y * sc, k.columns.1.z,
+                                                                 k.columns.2.x * sc, k.columns.2.y * sc, k.columns.2.z],
+                                         cameraToWorldColumnMajor: Self.columns(frame.camera.transform)))
+                lastDenseTime = frame.timestamp
+            }
+        }
     }
 
     func sample() {
@@ -920,18 +990,6 @@ final class LocalRGBScanCapture {
                 .map { Double($0.transformColumnMajor[13]) }.min() ?? camY - 1.35
         }
         lookForSeams(frame)
-        let newest = nextFrameId - 1
-        if let cloud = frame.rawFeaturePoints {
-            for (i, point) in cloud.points.enumerated() {
-                guard point.x.isFinite, point.y.isFinite, point.z.isFinite, simd_length(point) < 1000 else { continue }
-                let id = cloud.identifiers[i]
-                if tracks[id] != nil { tracks[id]!.add(point) }
-                else if tracks.count < Self.maxTracks { tracks[id] = .init(point) }
-                guard worldPoints.count < Self.maxPoints else { continue }
-                let cell = GridCell(x: Int(floor(point.x / 0.045)), y: Int(floor(point.y / 0.045)), z: Int(floor(point.z / 0.045)))
-                if worldPoints[cell] == nil { worldPoints[cell] = (point, newest) }
-            }
-        }
         if frame.timestamp > lastSampleTime + sampleInterval, isDistinct(from: lastSamplePose, to: pose) {
             let image = CIImage(cvPixelBuffer: frame.capturedImage)
             let scale = min(1, 1280 / max(image.extent.width, image.extent.height))
@@ -977,13 +1035,16 @@ final class LocalRGBScanCapture {
         }
     }
 
-    private func snapshot() -> RGBCaptureFile {
+    /// `full`: with every point sighting and the small pictures (for the saved file only; the coach's look every
+    /// 1.5 seconds doesn't need them).
+    private func snapshot(full: Bool = false) -> RGBCaptureFile {
         let values = Array(worldPoints.values)
         let tags = pointTags(frameIds, values.map(\.1))
         return RGBCaptureFile(frames: frames, worldPointsXYZ: values.flatMap { [$0.0.x, $0.0.y, $0.0.z] },
                               pointFrameIndex: tags,
                               scanSeconds: lastTimestamp.flatMap { l in firstTimestamp.map { l - $0 } },
-                              planes: currentPlanes(), tracks: RGBCaptureFile.Tracks(Array(tracks.values)))
+                              planes: currentPlanes(), tracks: full ? RGBCaptureFile.Tracks(Array(tracks.values)) : nil,
+                              denseFrames: full && !denseFrames.isEmpty ? denseFrames : nil)
     }
 
     /// The lines in this camera picture, laid on the floor (one picture at a time, off the main thread).
@@ -1091,13 +1152,13 @@ final class LocalRGBScanCapture {
         // The walls need 10 pictures with points and 150 points on walls (RGBRoomFit's own minimums), so a shorter
         // walk is saved as it is for testing but not fitted.
         guard frames.count >= 10, pointCount >= 150 else {
-            _ = save(snapshot())
+            _ = save(snapshot(full: true))
             stopCamera()
             notice = "That scan was too short to measure. Walk around more of the room next time."
             return
         }
         // The camera keeps running so the found walls can be shown in the room afterwards.
-        let snap = snapshot()
+        let snap = snapshot(full: true)
         let dir = save(snap)
         showing += 1
         let me = showing

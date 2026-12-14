@@ -29,6 +29,8 @@ struct RGBCaptureFile: Codable, Sendable {
     /// Each ARKit point by its identifier over the whole walk: its first, last and mean position and how many
     /// pictures saw it (a test of whether ARKit's later guesses sit closer to the walls than the first).
     var tracks: Tracks?
+    /// Small pictures five times a second with their poses (a test of depth from matching neighbouring pictures).
+    var denseFrames: [Frame]?
 
     struct Track: Sendable {
         var first: SIMD3<Float>
