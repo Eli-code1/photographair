@@ -1,9 +1,15 @@
 name: Screen tests
 
 # Every screen test class and the app's own unit tests, in five pieces at once on GitHub's free standard Macs (the
-# most a free account runs side by side). By the Run workflow button only, for a release check. These Macs are slow,
-# so every wait may take four times as long and a failed test is tried once more.
+# most a free account runs side by side). These Macs are slow, so every wait may take four times as long and a failed
+# test is tried once more.
+#
+# A version tag (v1.0-build-107, made by Scripts/build-photographair.sh archive) starts it for the release gate, unless
+# our own gate already passed that commit and the owner recorded it (Scripts/ci/record-gate-pass.sh). The Run workflow
+# button always runs every piece. Only the owner can push a tag, press the button or record a pass.
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -14,8 +20,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  recorded:
+    name: Our own gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      pass: ${{ steps.look.outputs.pass }}
+    steps:
+      - name: Look for a recorded pass
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          pass=false
+          if [ "$EVENT" = push ]; then
+            found=$(gh api "repos/$REPO/commits/$COMMIT/statuses" --paginate --jq \
+              "[.[] | select(.context == \"release gate / screens\" and .state == \"success\" and .creator.login == \"$OWNER\")] | length" \
+              | awk '{ n += $1 } END { print n + 0 }')
+            [ "$found" -gt 0 ] && pass=true
+          fi
+          echo "pass=$pass" >> "$GITHUB_OUTPUT"
+          if [ "$pass" = true ]; then
+            echo "Our own gate already passed this commit, so the screen tests don't run again here." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No pass is recorded for this commit, so every screen test runs here." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   piece:
     name: Screen tests ${{ matrix.piece }} of 5
+    needs: recorded
+    if: github.event_name == 'workflow_dispatch' || needs.recorded.outputs.pass != 'true'
     runs-on: xcode-27
     timeout-minutes: 330
     strategy:
