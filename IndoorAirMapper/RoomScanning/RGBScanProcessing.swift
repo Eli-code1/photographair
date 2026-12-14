@@ -694,10 +694,12 @@ struct RGBScanResult: Codable, Sendable {
     var methods: [Method]
     var pointCount: Int
 
-    /// The method named `name`, or the default one: Combined, else the first that found the room, else the first.
+    /// The method named `name`, or the default one: the room as you fixed it, else Combined, else the first that
+    /// found the room, else the first.
     func index(of name: String?) -> Int {
         if let name, let k = methods.firstIndex(where: { $0.name == name }) { return k }
-        return methods.firstIndex(where: { $0.name == "Combined" && $0.fit.ok })
+        return methods.firstIndex(where: { $0.name == "Fixed" && $0.fit.ok })
+            ?? methods.firstIndex(where: { $0.name == "Combined" && $0.fit.ok })
             ?? methods.firstIndex(where: { $0.fit.ok }) ?? 0
     }
     var pictureCount: Int
@@ -781,14 +783,19 @@ enum RGBProcess {
             partial(now())
         }
         // Combined, shown first: the walls from the points (all 7 walls on Eli's 2026-12-12 scan, against 5 or 6
-        // for the depth models), with the height and the furniture from Depth Anything 3 (ceiling 2 to 4 cm off,
-        // furniture 5 of 10 against 1 or 2 from the points).
-        // Each borrowed part is checked on its own: Depth Anything 3 needs at least 10 pictures it could scale to
-        // the points (the fit's own minimum) before its height or furniture count, and a height outside 1.8 to
-        // 5 m keeps the points' one. With neither, there's no Combined and Points only is the default.
+        // for the depth models), the furniture from Depth Anything 3 (5 of 10 against 1 or 2 from the points), and
+        // the height halfway between the points' and Depth Anything 2's. That height was chosen on the 25 practice
+        // homes of nolidar-test's split (median 10 cm off, against 11 for Depth Anything 2 alone, 16 for the points
+        // and 35 for Depth Anything 3), never on Eli's rooms or the held-out homes.
+        // Each borrowed part is checked on its own: a depth model needs at least 10 pictures it could scale to the
+        // points (the fit's own minimum) before its height or furniture count, and a height outside 1.8 to 5 m
+        // isn't used. With no Depth Anything 3, there's no Combined and Points only is the default.
         if pointsOnly.ok, let da3 = methods.first(where: { $0.name == RGBDepthKind.depthAnything3.rawValue }),
            da3.picturesScaled >= 10 {
-            let h = da3.heightFromDepth.flatMap { (1.8...5.0).contains($0) ? $0 : nil }
+            func usable(_ h: Double?) -> Double? { h.flatMap { (1.8...5.0).contains($0) ? $0 : nil } }
+            let da2 = methods.first(where: { $0.name == RGBDepthKind.depthAnything2.rawValue && $0.picturesScaled >= 10 })
+            let fromPoints = usable(pointsOnly.height), fromDA2 = usable(da2?.heightFromDepth)
+            let h = fromPoints.flatMap { p in fromDA2.map { (p + $0) / 2 } } ?? fromPoints ?? fromDA2
             methods.insert(.init(name: "Combined", fit: pointsOnly, heightFromDepth: h ?? pointsOnly.height,
                                  seconds: methods[0].seconds + da3.seconds, picturesScaled: da3.picturesScaled,
                                  furniture: da3.furniture ?? methods[0].furniture, openings: methods[0].openings), at: 0)

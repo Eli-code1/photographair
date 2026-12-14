@@ -27,6 +27,7 @@ struct LocalRGBScanPrototypeView: View {
                 } else if let r = capture.result {
                     ResultView(result: r, methodName: $methodName, canShowWalls: capture.sessionLive,
                                showWalls: $showWalls, working: capture.processing,
+                               keepFixed: { m in capture.keepFixed(m); methodName = "Fixed" },
                                scanAgain: { methodName = nil; capture.start() },
                                done: { methodName = nil; capture.closeResult() })
                 } else if let p = capture.processing {
@@ -566,8 +567,10 @@ private struct ResultView: View {
     let canShowWalls: Bool
     @Binding var showWalls: Bool
     var working: String? = nil
+    let keepFixed: (RGBScanResult.Method) -> Void
     let scanAgain: () -> Void
     let done: () -> Void
+    @State private var editing = false
 
     var body: some View {
         let m = result.methods[result.index(of: methodName)]
@@ -601,9 +604,12 @@ private struct ResultView: View {
             }
             if m.fit.ok {
                 Section("Floor Plan") {
-                    FloorPlan(fit: m.fit)
+                    FloorPlan(method: m)
                         .frame(height: 280)
                         .listRowInsets(EdgeInsets())
+                    if working == nil, RGBPlan(method: m) != nil {
+                        Button("Edit Room") { editing = true }
+                    }
                 }
             }
             Section("Measured") {
@@ -636,11 +642,25 @@ private struct ResultView: View {
                 Button("Done", action: done)
             }
         }
+        .fullScreenCover(isPresented: $editing) {
+            // A fix starts from the last fix, and Reset to Scan goes back to the room the scan found.
+            let shown = result.methods[result.index(of: methodName)]
+            let scans = result.methods.filter { $0.name != "Fixed" }
+            let source = shown.name != "Fixed" ? shown
+                : scans.first { $0.name == "Combined" && $0.fit.ok } ?? scans.first { $0.fit.ok } ?? shown
+            if let start = RGBPlan(method: shown), let scan = RGBPlan(method: source) {
+                LocalRGBPlanEditor(plan: start, scanPlan: scan) { fixed in
+                    editing = false
+                    if let fixed { keepFixed(fixed.method(from: shown)) }
+                }
+            }
+        }
     }
 }
 
 private struct FloorPlan: View {
-    let fit: RGBRoomFit.Result
+    let method: RGBScanResult.Method
+    private var fit: RGBRoomFit.Result { method.fit }
 
     var body: some View {
         Canvas { ctx, size in
@@ -657,6 +677,16 @@ private struct FloorPlan: View {
             for w in walls { room.addLine(to: p(w.b[0], w.b[1])) }
             room.closeSubpath()
             ctx.fill(room, with: .color(.accentColor.opacity(0.12)))
+            if let plan = RGBPlan(method: method) {
+                for pc in plan.pieces {
+                    let box = Path { path in
+                        path.addLines(LocalRGBPlanEditor.boxCorners(pc).map { p($0.x, $0.y) })
+                        path.closeSubpath()
+                    }
+                    ctx.fill(box, with: .color(.secondary.opacity(0.18)))
+                    ctx.stroke(box, with: .color(.secondary), lineWidth: 1)
+                }
+            }
             for w in walls {
                 var path = Path()
                 path.move(to: p(w.a[0], w.a[1])); path.addLine(to: p(w.b[0], w.b[1]))
@@ -665,6 +695,11 @@ private struct FloorPlan: View {
                     let mid = p((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2)
                     ctx.draw(Text(String(format: "%.2f m", w.length)).font(.caption2).monospacedDigit(), at: mid)
                 }
+            }
+            for o in method.openings ?? [] where o.a.count >= 2 && o.b.count >= 2 {
+                var path = Path()
+                path.move(to: p(o.a[0], o.a[1])); path.addLine(to: p(o.b[0], o.b[1]))
+                ctx.stroke(path, with: .color(o.kind == "door" ? .orange : .cyan), lineWidth: 5)
             }
         }
         .accessibilityLabel("Floor plan")
@@ -729,9 +764,15 @@ private struct Room3DView: View {
         for b in m.furniture ?? [] {
             let lo = SIMD2(b.x0, b.y0), hi = SIMD2(b.x1, b.y1)
             let bottom = Float(max(b.bottom - fz, 0))
+            // A box turned in the floor plan editor: its corners turned about its centre.
+            let turn = b.turn ?? 0, mid0 = (lo + hi) / 2
+            func turned(_ q: SIMD2<Double>) -> SIMD2<Double> {
+                let v = q - mid0
+                return mid0 + SIMD2(v.x * cos(turn) - v.y * sin(turn), v.x * sin(turn) + v.y * cos(turn))
+            }
             let bh = Float(max(b.top - max(b.bottom, fz), 0.1))
             // The box's sides follow the room's own frame: placed there, then turned with the room.
-            let local = [lo, SIMD2(hi.x, lo.y), hi, SIMD2(lo.x, hi.y)]
+            let local = [lo, SIMD2(hi.x, lo.y), hi, SIMD2(lo.x, hi.y)].map(turned)
             guard let at = RGBObjects.placement(corners: local, walls: roomWalls, roomMiddle: R * centre) else { continue }
             let mid = R.transpose * at.centre, front = R.transpose * at.front
             let c3 = p(mid, 0)
@@ -936,6 +977,8 @@ final class LocalRGBScanCapture {
     private(set) var sessionLive = false
     private(set) var processing: String?
     private(set) var result: RGBScanResult?
+    /// The folder of the scan whose result shows, so a fixed room is saved with it.
+    private var resultDir: URL?
     private(set) var notice: String?
     private(set) var status = "Starting the camera"
     private(set) var trackingHint: String?
@@ -1341,6 +1384,7 @@ final class LocalRGBScanCapture {
             if let dir, let data = try? JSONEncoder().encode(r) {
                 try? data.write(to: dir.appendingPathComponent("result.json"), options: .atomic)
             }
+            if showing == me { resultDir = dir }
             guard showing == me else { return }
             processing = nil
             result = r
@@ -1386,12 +1430,24 @@ final class LocalRGBScanCapture {
         .sorted { $0.date > $1.date }
     }
 
+    /// The fixed room as the method named Fixed, first in the list, replacing an earlier fix, saved with the scan.
+    func keepFixed(_ m: RGBScanResult.Method) {
+        guard var r = result else { return }
+        r.methods.removeAll { $0.name == "Fixed" }
+        r.methods.insert(m, at: 0)
+        result = r
+        if let resultDir, let data = try? JSONEncoder().encode(r) {
+            try? data.write(to: resultDir.appendingPathComponent("result.json"), options: .atomic)
+        }
+    }
+
     func open(_ s: SavedScan) {
         if let data = try? Data(contentsOf: s.url.appendingPathComponent("result.json")),
            let r = try? JSONDecoder().decode(RGBScanResult.self, from: data) {
             showing += 1
             sessionLive = false
             result = r
+            resultDir = s.url
         } else if let data = try? Data(contentsOf: s.url.appendingPathComponent("capture.json")),
                   let snap = try? JSONDecoder().decode(RGBCaptureFile.self, from: data) {
             showing += 1
@@ -1408,6 +1464,7 @@ final class LocalRGBScanCapture {
                 if let d = try? JSONEncoder().encode(r) {
                     try? d.write(to: s.url.appendingPathComponent("result.json"), options: .atomic)
                 }
+                if showing == me { resultDir = s.url }
                 guard showing == me else { return }
                 processing = nil
                 result = r
