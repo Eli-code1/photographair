@@ -158,6 +158,52 @@ struct RGBEdgeTracer: Sendable {
     private var dirC = 0.0, dirS = 0.0, dirWeight = 0.0
     var ownTheta: Double? { dirWeight >= 2 ? atan2(dirS, dirC) / 4 : nil }
 
+    /// The ceiling's height from the top edges alone (no floor edge needed): at the right height one wall's top
+    /// edge lands in the same place from near and from far; too low and the far looks land short, too high and they
+    /// land long. For each candidate the top runs along the room's directions are grouped by wall (within 20 cm);
+    /// walls whose looks came from distances 0.5 m or more apart count, and the spread of their offsets is divided
+    /// by the looks' distances (a lower ceiling brings everything nearer, which alone would make the spread
+    /// smaller). Returns the height with the smallest spread and the scores, or nil without such walls.
+    static func ceilingFit(_ pics: [Picture], theta: Double, floorZ: Double, from lo: Double = 1.9, to hi: Double = 3.4,
+                           step: Double = 0.02) -> (height: Double, scores: [(Double, Double)])? {
+        let c = cos(theta), s = sin(theta)
+        var scores: [(Double, Double)] = []
+        var h = lo
+        while h <= hi + 1e-9 {
+            // (axis, offset, length, distance from the camera)
+            var looks: [(Int, Double, Double, Double)] = []
+            for p in pics {
+                let cam = SIMD2(c * p.origin.x + s * p.origin.y, c * p.origin.y - s * p.origin.x)
+                for (axis, off, a, b, top) in pieces(p, theta: theta, floorZ: floorZ, ceilingZ: floorZ + h) where top {
+                    let len = b - a
+                    let dist = abs((axis == 0 ? cam.y : cam.x) - off)
+                    if dist > 0.4 { looks.append((axis, off, len, dist)) }
+                }
+            }
+            // group by wall: greedy around the longest looks
+            var groups: [(axis: Int, off: Double, members: [(Double, Double, Double)])] = []
+            for l in looks.sorted(by: { $0.2 > $1.2 }) {
+                if let k = groups.firstIndex(where: { $0.axis == l.0 && abs($0.off - l.1) < 0.2 }) {
+                    groups[k].members.append((l.1, l.2, l.3))
+                } else {
+                    groups.append((l.0, l.1, [(l.1, l.2, l.3)]))
+                }
+            }
+            var num = 0.0, den = 0.0
+            for g in groups {
+                let ds = g.members.map(\.2)
+                guard g.members.count >= 4, ds.max()! - ds.min()! >= 0.5 else { continue }
+                let w = g.members.map(\.1).reduce(0, +)
+                let mean = g.members.map { $0.0 * $0.1 }.reduce(0, +) / w
+                for (off, len, dist) in g.members { num += len * abs(off - mean); den += len * dist }
+            }
+            if den > 0 { scores.append((h, num / den)) }
+            h += step
+        }
+        guard let best = scores.min(by: { $0.1 < $1.1 }) else { return nil }
+        return (best.0, scores)
+    }
+
     /// Adds one picture.
     mutating func add(_ L: Labels, frame f: RGBRoomFit.Frame) { add(Self.picture(L, frame: f)) }
 
@@ -183,12 +229,14 @@ struct RGBEdgeTracer: Sendable {
         }
     }
 
-    /// Lays every picture again when the floor or ceiling (4 cm) has moved, or the room's direction (2 degrees)
+    /// Lays every picture again when the floor or ceiling (10 cm) has moved, or the room's direction (2 degrees)
     /// while the edges haven't given their own yet.
     mutating func update(theta suggested: Double, floorZ newFloor: Double, ceilingZ newCeiling: Double) {
         let newTheta = ownTheta ?? suggested
         let dt = abs(remainder(newTheta - theta, .pi / 2))
-        guard dt > 2 * .pi / 180 || abs(newFloor - floorZ) > 0.04 || abs(newCeiling - ceilingZ) > 0.04 else { return }
+        // Heights move only by 10 cm or more: each move lays every line again, and small ones made lines jump and
+        // vanish (Eli, 2026-12-13).
+        guard dt > 2 * .pi / 180 || abs(newFloor - floorZ) >= 0.1 || abs(newCeiling - ceilingZ) >= 0.1 else { return }
         theta = newTheta; floorZ = newFloor; ceilingZ = newCeiling
         walls = []; pictures = 0
         for p in stored { absorb(p) }
@@ -281,13 +329,24 @@ struct RGBEdgeTracer: Sendable {
                 && ($0.fromTop ? $0.seen >= minSeen && $0.weight >= 1 : $0.seen >= 8 && $0.weight >= 3)
         }
         // A wall behind a nearer one, from where the iPhone stood (another room's, through a doorway), is left out.
-        var ws = strong.filter { w in
+        var behindFree = strong.filter { w in
             let camAcross = w.axis == 0 ? w.camera.y : w.camera.x
             return !strong.contains { v in
                 guard v.axis == w.axis, v.weight >= 0.5 * w.weight, abs(v.offset - w.offset) > 0.25 else { return false }
                 let between = (v.offset - camAcross) * (w.offset - v.offset) > 0
                 let overlap = min(v.hi, w.hi) - max(v.lo, w.lo)
                 return between && overlap > 0.5 * (w.hi - w.lo)
+            }
+        }
+        // One line for one edge: parallel pieces within 40 cm that overlap or nearly touch are the same edge seen
+        // from different places (a ceiling height a little off lays far looks a little off), the strongest kept.
+        var ws: [Wall] = []
+        for w in behindFree.sorted(by: { $0.weight > $1.weight }) {
+            if let k = ws.firstIndex(where: { $0.axis == w.axis && abs($0.offset - w.offset) < 0.4
+                && min($0.hi, w.hi) - max($0.lo, w.lo) > -0.3 }) {
+                ws[k].lo = min(ws[k].lo, w.lo); ws[k].hi = max(ws[k].hi, w.hi)
+            } else {
+                ws.append(w)
             }
         }
         var corners: [SIMD2<Double>] = []
