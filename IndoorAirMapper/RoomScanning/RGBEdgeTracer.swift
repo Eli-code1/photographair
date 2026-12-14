@@ -165,6 +165,18 @@ struct RGBEdgeTracer: Sendable {
     /// have shown both a wall's foot and its top. Worked out again every tenth picture.
     private(set) var ownHeight: Double?
 
+    /// The height of the top half percent of ARKit's points (given to `update`). Nothing stands above the ceiling,
+    /// so the ceiling is never put under it: furniture hiding the walls' feet made the walls look near and the
+    /// height read 2.11 m in Eli's 2026-12-13 bedroom, under hundreds of points on its walls.
+    private(set) var pointsTop: Double?
+
+    /// The ceiling from the measured height over `floor`, raised to the points' top when that is 2 to 4 m up.
+    private func measuredCeiling(over floor: Double) -> Double? {
+        guard let h = ownHeight else { return nil }
+        if let top = pointsTop, top - floor > 2, top - floor < 4 { return max(floor + h, top) }
+        return floor + h
+    }
+
     /// The ceiling's height from the top edges alone (no floor edge needed): at the right height one wall's top
     /// edge lands in the same place from near and from far; too low and the far looks land short, too high and they
     /// land long. For each candidate the top runs along the room's directions are grouped by wall (within 20 cm);
@@ -273,7 +285,7 @@ struct RGBEdgeTracer: Sendable {
         }
         if stored.count % 10 == 0, let r = Self.heightFromColumns(stored, floorZ: floorZ, quantile: 0.6), r.columns >= 200 {
             ownHeight = r.height
-            if abs(floorZ + r.height - ceilingZ) >= 0.04 { ceilingZ = floorZ + r.height }
+            if let c = measuredCeiling(over: floorZ), abs(c - ceilingZ) >= 0.04 { ceilingZ = c }
         }
         if theta != before || ceilingZ != beforeCeiling {
             walls = []; pictures = 0
@@ -285,7 +297,9 @@ struct RGBEdgeTracer: Sendable {
 
     /// Lays every picture again when the floor (2 cm) or the ceiling has moved, or the room's direction (2 degrees)
     /// while the edges haven't given their own yet.
-    mutating func update(theta suggested: Double, floorZ newFloor: Double, ceilingZ newCeiling: Double) {
+    mutating func update(theta suggested: Double, floorZ newFloor: Double, ceilingZ newCeiling: Double,
+                         pointsTop top: Double? = nil) {
+        if let top { pointsTop = top }
         let newTheta = ownTheta ?? suggested
         let dt = abs(remainder(newTheta - theta, .pi / 2))
         // A floor move of 2 cm or more is taken at once, and the ceiling's height measured again on it: a wall's
@@ -297,7 +311,7 @@ struct RGBEdgeTracer: Sendable {
            let r = Self.heightFromColumns(stored, floorZ: newFloor, quantile: 0.6), r.columns >= 200 {
             ownHeight = r.height
         }
-        let ceiling = ownHeight.map { newFloor + $0 } ?? newCeiling
+        let ceiling = measuredCeiling(over: newFloor) ?? newCeiling
         guard dt > 2 * .pi / 180 || floorMoved || abs(ceiling - ceilingZ) >= (ownHeight == nil ? 0.1 : 0.02) else { return }
         theta = newTheta; floorZ = newFloor; ceilingZ = ceiling
         walls = []; pictures = 0

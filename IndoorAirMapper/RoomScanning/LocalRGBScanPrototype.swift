@@ -1154,7 +1154,9 @@ final class LocalRGBScanCapture {
             let done = await Task.detached(priority: .utility) { () -> (RGBEdgeTracer, TracedLines)? in
                 guard let labels = labeller.labels(buffer, turns: turns) else { return nil }
                 var t = start
-                t.update(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ)
+                let zs = points.map(\.z).sorted()
+                t.update(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ,
+                         pointsTop: zs.count > 2000 ? zs[Int(Double(zs.count) * 0.995)] : nil)
                 t.add(RGBEdgeTracer.picture(labels, frame: fit))
                 let shown = t.shown(points: points)
                 return (t, TracedLines(walls: shown.walls, corners: shown.corners, floorZ: t.floorZ, ceilingZ: t.ceilingZ))

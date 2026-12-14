@@ -106,6 +106,19 @@ enum RGBConvert {
         return nil
     }
 
+    /// The lowest level surface ARKit has found, of any kind, 0.7 to 2.2 m under where the iPhone is held (the
+    /// median of the pictures' heights) and at least half a square metre (a floor patch, not a step or a stool's
+    /// seat).
+    static func lowestLevelSurface(_ planes: [RGBCaptureFile.Plane], frames: [RGBRoomFit.Frame]) -> Double? {
+        let cams = frames.map(\.position.z).sorted()
+        guard !cams.isEmpty else { return nil }
+        let held = cams[cams.count / 2]
+        return planes.filter { $0.horizontal && Double($0.width * $0.height) >= 0.5 }
+            .map { Double($0.transformColumnMajor[13]) }
+            .filter { held - $0 >= 0.7 && held - $0 <= 2.2 }
+            .min()
+    }
+
     static func trustedFloor(_ planes: [RGBCaptureFile.Plane], points P: [SIMD3<Double>],
                              frames: [RGBRoomFit.Frame]) -> Double? {
         trustedFloor(planes, points: P.map { (SIMD2($0.x, $0.y), $0.z) }, cameraHeights: frames.map(\.position.z))
@@ -225,8 +238,16 @@ enum RGBCoach {
             return finish()
         }
         let locked: Double? = m.thetas.count >= 3 ? quarterMedian(m.thetas) : nil
-        let arkitFloorNow = RGBConvert.trustedFloor(planes, points: P, frames: frames)
-        let full = RGBRoomFit.fitPoints(P, frames: frames, theta: locked, floor: arkitFloorNow)
+        var arkitFloorNow = RGBConvert.trustedFloor(planes, points: P, frames: frames)
+        var full = RGBRoomFit.fitPoints(P, frames: frames, theta: locked, floor: arkitFloorNow)
+        // Nothing level lies under the floor: a level surface ARKit found well below the points' floor is the
+        // floor, whatever ARKit called it. On Eli's 2026-12-13 bedroom scan ARKit called the floor a seat, and the
+        // points' floor was the top of the bed, 65 cm up, so every line was laid from the bed.
+        if arkitFloorNow == nil, let pf = full.floor,
+           let low = RGBConvert.lowestLevelSurface(planes, frames: frames), low < pf - 0.15 {
+            arkitFloorNow = low
+            full = RGBRoomFit.fitPoints(P, frames: frames, theta: locked, floor: low)
+        }
         guard full.ok, let walls = full.walls, let rot = full.rot, walls.count >= 3 else {
             m.percent = max(m.percent, 10)
             st.walls = lines(m.shown, m.agree)
