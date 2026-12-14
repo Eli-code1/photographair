@@ -12,9 +12,33 @@ struct RGBPlan: Codable, Equatable, Sendable {
     var axes: [Int]
     /// Walls whose length was set by hand: moving other walls never changes them (magicplan's lock).
     var locked: Set<Int> = []
+    var pieces: [Piece] = []
+    var gaps: [Gap] = []
     var height: Double
     /// The floor's height in the fit's world (z up), so heights of pieces and openings can be kept as the scan had.
     var floor: Double
+
+    /// A piece of furniture: a box `width` along the room's x and `depth` along its y before it is turned by `turn`
+    /// (radians) about its centre. Heights are in the fit's world, like the scan's boxes.
+    struct Piece: Codable, Equatable, Sendable {
+        var kind: String
+        var centre: SIMD2<Double>
+        var width: Double
+        var depth: Double
+        var bottom: Double
+        var top: Double
+        var turn: Double
+    }
+
+    /// A door or window in wall `wall`, its middle `along` metres from the wall's first corner.
+    struct Gap: Codable, Equatable, Sendable {
+        var kind: String
+        var wall: Int
+        var along: Double
+        var width: Double
+        var bottom: Double
+        var top: Double
+    }
 
     /// The nearest a wall may come to a parallel wall across the room.
     static let minGap = 0.3
@@ -62,8 +86,10 @@ struct RGBPlan: Codable, Equatable, Sendable {
         }
         let move = to - old
         if abs(move) > 1e-12, locked.contains(prev(i)) || locked.contains(next(i)) { return false }
+        let mids = gapMiddles()
         corners[i][c] = to
         corners[next(i)][c] = to
+        reanchor(mids, sameWalls: true)
         return true
     }
 
@@ -109,10 +135,12 @@ struct RGBPlan: Codable, Equatable, Sendable {
         var p1 = a, p2 = a
         p1[k] = a[k] + s * (u - h)
         p2[k] = a[k] + s * (u + h)
+        let mids = gapMiddles()
         let at = i + 1
         corners.insert(contentsOf: [p1, p1, p2, p2], at: at)
         axes.insert(contentsOf: [1 - a0, a0, 1 - a0, a0], at: at)
         locked = Set(locked.compactMap { $0 == i ? nil : ($0 > i ? $0 + 4 : $0) })
+        reanchor(mids, sameWalls: false)
         return i + 2
     }
 
@@ -121,11 +149,13 @@ struct RGBPlan: Codable, Equatable, Sendable {
     @discardableResult
     mutating func removeStep(_ i: Int) -> Bool {
         guard count >= 6 else { return false }
+        let mids = gapMiddles()
         let target = position(prev(prev(i)))
         corners[i][axes[i]] = target
         corners[next(i)][axes[i]] = target
         locked.remove(i)
         simplify()
+        reanchor(mids, sameWalls: false)
         return true
     }
 
@@ -140,6 +170,175 @@ struct RGBPlan: Codable, Equatable, Sendable {
         }
         guard let (_, j) = best else { return (d, nil) }
         return (position(j) - position(i), j)
+    }
+
+    // MARK: - furniture
+
+    /// The smallest a piece may be, each way.
+    static let minPiece = 0.1
+    /// A turn this close to a quarter turn (so to a wall's direction: every wall runs along x or y) snaps to it.
+    static let turnSnap = 5.0 * .pi / 180
+
+    mutating func movePiece(_ k: Int, to c: SIMD2<Double>) { pieces[k].centre = c }
+
+    mutating func resizePiece(_ k: Int, width: Double, depth: Double) {
+        pieces[k].width = max(Self.minPiece, width)
+        pieces[k].depth = max(Self.minPiece, depth)
+    }
+
+    mutating func turnPiece(_ k: Int, to a: Double) {
+        let q = (a / (.pi / 2)).rounded() * (.pi / 2)
+        pieces[k].turn = abs(a - q) <= Self.turnSnap ? q : a
+    }
+
+    /// A new kind keeps the piece's size and place (Polycam keeps the scanned size when a piece is replaced).
+    mutating func setKind(_ k: Int, _ kind: String) { pieces[k].kind = kind }
+
+    /// Adds a piece of `kind` at `c`, 60 by 60 cm and 75 cm tall, and returns its index.
+    @discardableResult
+    mutating func addPiece(kind: String, at c: SIMD2<Double>) -> Int {
+        pieces.append(Piece(kind: kind, centre: c, width: 0.6, depth: 0.6, bottom: floor, top: floor + 0.75, turn: 0))
+        return pieces.count - 1
+    }
+
+    // MARK: - doors and windows
+
+    /// Slides a door or window along its wall, no further than the wall's ends.
+    mutating func slideGap(_ k: Int, along: Double) {
+        gaps[k].along = along
+        clampGap(k)
+    }
+
+    /// Sets a door or window's width, never wider than its wall.
+    mutating func setGapWidth(_ k: Int, _ w: Double) {
+        gaps[k].width = max(Self.minPiece, w)
+        clampGap(k)
+    }
+
+    /// Adds a door (90 cm wide, floor to 2.03 m) or a window (1.2 m wide, 0.9 m to 2.1 m) in wall `wall` where the
+    /// point `p` falls along it, and returns its index.
+    @discardableResult
+    mutating func addGap(kind: String, wall: Int, near p: SIMD2<Double>) -> Int {
+        let door = kind == "door"
+        gaps.append(Gap(kind: kind, wall: wall, along: along(wall, p), width: door ? 0.9 : 1.2,
+                        bottom: floor + (door ? 0 : 0.9), top: floor + (door ? 2.03 : 2.1)))
+        clampGap(gaps.count - 1)
+        return gaps.count - 1
+    }
+
+    /// How far along wall i the point p falls, from its first corner.
+    func along(_ i: Int, _ p: SIMD2<Double>) -> Double {
+        let k = 1 - axes[i]
+        let (a, b) = ends(i)
+        return (p[k] - a[k]) * (b[k] >= a[k] ? 1 : -1)
+    }
+
+    /// The point `t` metres along wall i.
+    func point(_ i: Int, _ t: Double) -> SIMD2<Double> {
+        let (a, b) = ends(i)
+        let L = length(i)
+        return L > 0 ? a + (b - a) / L * t : a
+    }
+
+    private mutating func clampGap(_ k: Int) {
+        let L = length(gaps[k].wall)
+        gaps[k].width = min(gaps[k].width, L)
+        gaps[k].along = min(max(gaps[k].along, gaps[k].width / 2), L - gaps[k].width / 2)
+    }
+
+    private func gapMiddles() -> [(SIMD2<Double>, Int)] { gaps.map { (point($0.wall, $0.along), axes[$0.wall]) } }
+
+    /// Puts each door and window back where it was in the room after the outline changed: on the same wall when
+    /// the walls kept their numbers, else on the nearest wall running the same way.
+    private mutating func reanchor(_ mids: [(SIMD2<Double>, Int)], sameWalls: Bool) {
+        for (k, (m, ax)) in mids.enumerated() {
+            if !sameWalls {
+                var best = (Double.infinity, gaps[k].wall)
+                for j in 0..<count where axes[j] == ax && length(j) > 1e-6 {
+                    let t = min(max(along(j, m), 0), length(j))
+                    let q = point(j, t)
+                    let d = ((q - m) * (q - m)).sum()
+                    if d < best.0 { best = (d, j) }
+                }
+                gaps[k].wall = best.1
+            }
+            gaps[k].along = along(gaps[k].wall, m)
+            clampGap(k)
+        }
+    }
+
+    // MARK: - to and from a scan result
+
+    static func snap(_ v: Double, fast: Bool) -> Double {
+        let step = fast ? 0.05 : 0.01
+        return (v / step).rounded() * step
+    }
+
+    /// The plan of a scan's room; nil when the scan found no closed square-cornered room (Edit Room isn't offered).
+    init?(method m: RGBScanResult.Method) {
+        guard m.fit.ok, let walls = m.fit.walls, walls.count >= 4,
+              walls.allSatisfy({ $0.a.count >= 2 && $0.b.count >= 2 && ($0.axis == 0 || $0.axis == 1) }) else { return nil }
+        let n = walls.count
+        for i in 0..<n {
+            let w = walls[i], nx = walls[(i + 1) % n]
+            // Closed, alternating, and each wall straight along its axis to 2 cm.
+            guard abs(w.b[0] - nx.a[0]) < 0.02, abs(w.b[1] - nx.a[1]) < 0.02, w.axis != nx.axis,
+                  abs(w.a[w.axis] - w.b[w.axis]) < 0.02 else { return nil }
+        }
+        var c = walls.map { SIMD2($0.a[0], $0.a[1]) }
+        for i in 0..<n {
+            let ax = walls[i].axis
+            let v = (walls[i].a[ax] + walls[i].b[ax]) / 2
+            c[i][ax] = v
+            c[(i + 1) % n][ax] = v
+        }
+        self.init(corners: c, axes: walls.map(\.axis), height: m.heightFromDepth ?? m.fit.height ?? 2.4,
+                  floor: m.fit.floor ?? 0)
+        pieces = (m.furniture ?? []).map {
+            Piece(kind: $0.kind, centre: SIMD2(($0.x0 + $0.x1) / 2, ($0.y0 + $0.y1) / 2), width: $0.x1 - $0.x0,
+                  depth: $0.y1 - $0.y0, bottom: $0.bottom, top: $0.top, turn: $0.turn ?? 0)
+        }
+        for o in m.openings ?? [] where o.a.count >= 2 && o.b.count >= 2 {
+            let a = SIMD2(o.a[0], o.a[1]), b = SIMD2(o.b[0], o.b[1])
+            let mid = (a + b) / 2, ax = abs(b.x - a.x) < abs(b.y - a.y) ? 0 : 1
+            var best = (Double.infinity, -1)
+            for j in 0..<count where axes[j] == ax {
+                let q = point(j, min(max(along(j, mid), 0), length(j)))
+                let d = ((q - mid) * (q - mid)).sum()
+                if d < best.0 { best = (d, j) }
+            }
+            guard best.1 >= 0 else { continue }
+            gaps.append(Gap(kind: o.kind, wall: best.1, along: along(best.1, mid),
+                            width: ((b - a) * (b - a)).sum().squareRoot(), bottom: o.bottom, top: o.top))
+            clampGap(gaps.count - 1)
+        }
+    }
+
+    /// The fixed room as a result method named Fixed, from the method it was opened from.
+    func method(from base: RGBScanResult.Method) -> RGBScanResult.Method {
+        var m = base
+        m.name = "Fixed"
+        m.fit.walls = (0..<count).map { i in
+            let (a, b) = ends(i)
+            return RGBRoomFit.Wall(a: [a.x, a.y], b: [b.x, b.y], axis: axes[i], length: length(i), seen: 1)
+        }
+        m.fit.area = area
+        m.fit.height = height
+        m.fit.ceiling = floor + height
+        m.fit.closed = true
+        m.fit.seenShare = 1
+        m.heightFromDepth = height
+        m.furniture = pieces.map {
+            RGBFurniture.Box(x0: $0.centre.x - $0.width / 2, x1: $0.centre.x + $0.width / 2,
+                             y0: $0.centre.y - $0.depth / 2, y1: $0.centre.y + $0.depth / 2,
+                             bottom: $0.bottom, top: $0.top, kind: $0.kind, cells: 0,
+                             turn: abs($0.turn) < 1e-9 ? nil : $0.turn)
+        }
+        m.openings = gaps.map {
+            let a = point($0.wall, $0.along - $0.width / 2), b = point($0.wall, $0.along + $0.width / 2)
+            return RGBFurniture.Opening(kind: $0.kind, a: [a.x, a.y], b: [b.x, b.y], bottom: $0.bottom, top: $0.top)
+        }
+        return m
     }
 
     // MARK: - keeping the outline tidy

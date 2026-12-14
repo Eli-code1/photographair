@@ -16,6 +16,9 @@ enum RGBFurniture {
         var bottom: Double, top: Double  // fit world z
         var kind: String
         var cells: Int
+        /// Turned this far (radians) about its centre, in the room's frame; nil for square to the room. Only the
+        /// floor plan editor turns a box: x0 to y1 are then its size before turning.
+        var turn: Double?
     }
 
     static let voxel = 0.05
