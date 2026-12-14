@@ -489,9 +489,16 @@ private struct MiniRoomModel: UIViewRepresentable {
                 }
             }
             // Furniture named from the pictures first; the other boxes only where none of those stands.
+            // Each drawn as a model of what it is (a bed, a chair), its front facing into the room.
             let named = objects.map { o in o.corners.reduce(SIMD2<Double>(0, 0), +) / 4 }
+            let wallLines = coach.walls.isEmpty ? live.walls.map { ($0.a, $0.b) } : coach.walls.map { ($0.a, $0.b) }
+            let roomMiddle = pts.isEmpty ? nil : pts.reduce(SIMD2<Double>(0, 0), +) / Double(pts.count)
             for o in objects {
-                if let n = block(o.corners, bottom: o.bottom, top: o.top) { c.content.addChildNode(n) }
+                guard let at = RGBObjects.placement(corners: o.corners, walls: wallLines, roomMiddle: roomMiddle) else { continue }
+                c.content.addChildNode(RGBFurnitureModels.node(
+                    kind: o.kind, width: at.width, depth: at.depth, height: o.top - o.bottom,
+                    centre: SIMD2(Float(at.centre.x), -Float(at.centre.y)), bottom: Float(o.bottom),
+                    front: SIMD2(Float(at.front.x), -Float(at.front.y))))
             }
             for p in coach.furniture where !named.contains(where: { simd_distance($0, p.corners.reduce(SIMD2(0, 0), +) / 4) < 0.6 }) {
                 if let n = block(p.corners, bottom: floor, top: p.top) { c.content.addChildNode(n) }
@@ -715,24 +722,22 @@ private struct Room3DView: View {
             for y in [Float(0), h] { root.addChildNode(edge(p(a, y), p(b, y), thin)) }
             root.addChildNode(edge(p(a, 0), p(a, h), thin))
         }
-        // Furniture, as boxes standing on the floor (RoomPlan's look), each with its guessed name.
-        let boxMat = SCNMaterial()
-        boxMat.diffuse.contents = UIColor(red: 0.55, green: 0.7, blue: 0.85, alpha: 1)
-        boxMat.lightingModel = .lambert
+        // Furniture, each drawn as a model of what it is (a bed, a chair, a sofa), standing where it was measured,
+        // its front facing into the room, with its name above it.
         let fz = fit.floor ?? 0
+        let roomWalls = walls.map { (SIMD2($0.a[0], $0.a[1]), SIMD2($0.b[0], $0.b[1])) }
         for b in m.furniture ?? [] {
             let lo = SIMD2(b.x0, b.y0), hi = SIMD2(b.x1, b.y1)
-            let size = hi - lo
-            let bh = Float(max(b.top - fz, 0.1))
-            let box = SCNBox(width: CGFloat(size.x), height: CGFloat(bh), length: CGFloat(size.y), chamferRadius: 0.02)
-            box.materials = [boxMat]
-            let node = SCNNode(geometry: box)
-            // The box's sides follow the room's own frame, so turn it with the room.
-            let mid = R.transpose * ((lo + hi) / 2)
-            node.simdPosition = p(mid, bh / 2)
-            let ax = R.transpose * SIMD2<Double>(1, 0)
-            node.simdEulerAngles = SIMD3(0, Float(atan2(ax.y, ax.x)), 0)
-            root.addChildNode(node)
+            let bottom = Float(max(b.bottom - fz, 0))
+            let bh = Float(max(b.top - max(b.bottom, fz), 0.1))
+            // The box's sides follow the room's own frame: placed there, then turned with the room.
+            let local = [lo, SIMD2(hi.x, lo.y), hi, SIMD2(lo.x, hi.y)]
+            guard let at = RGBObjects.placement(corners: local, walls: roomWalls, roomMiddle: R * centre) else { continue }
+            let mid = R.transpose * at.centre, front = R.transpose * at.front
+            let c3 = p(mid, 0)
+            root.addChildNode(RGBFurnitureModels.node(
+                kind: b.kind, width: at.width, depth: at.depth, height: Double(bh),
+                centre: SIMD2(c3.x, c3.z), bottom: bottom, front: SIMD2(Float(front.x), -Float(front.y))))
             let text = SCNText(string: b.kind == "object" ? "Object" : b.kind.capitalized, extrusionDepth: 0)
             text.font = .systemFont(ofSize: 0.14)
             text.flatness = 0.01
@@ -743,7 +748,7 @@ private struct Room3DView: View {
             let label = SCNNode(geometry: text)
             let (minB, maxB) = label.boundingBox
             label.pivot = SCNMatrix4MakeTranslation((maxB.x - minB.x) / 2 + minB.x, 0, 0)
-            label.simdPosition = p(mid, bh + 0.08)
+            label.simdPosition = p(mid, bottom + bh + 0.08)
             label.constraints = [SCNBillboardConstraint()]
             root.addChildNode(label)
         }
