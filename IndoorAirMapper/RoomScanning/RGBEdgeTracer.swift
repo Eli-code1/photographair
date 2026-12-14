@@ -158,6 +158,11 @@ struct RGBEdgeTracer: Sendable {
     private var dirC = 0.0, dirS = 0.0, dirWeight = 0.0
     var ownTheta: Double? { dirWeight >= 2 ? atan2(dirS, dirC) / 4 : nil }
 
+    /// The ceiling's height over the floor from the pictures' own columns (heightFromColumns, the 60th percentile:
+    /// no lean either way on the tuning half of the public homes, while the median read 3 cm low), once 200 columns
+    /// have shown both a wall's foot and its top. Worked out again every tenth picture.
+    private(set) var ownHeight: Double?
+
     /// The ceiling's height from the top edges alone (no floor edge needed): at the right height one wall's top
     /// edge lands in the same place from near and from far; too low and the far looks land short, too high and they
     /// land long. For each candidate the top runs along the room's directions are grouped by wall (within 20 cm);
@@ -204,6 +209,28 @@ struct RGBEdgeTracer: Sendable {
         return (best.0, scores)
     }
 
+    /// The ceiling's height (over `floorZ`) from columns that show a wall's foot on the floor and its top at the
+    /// ceiling: the foot gives the distance to the wall, the angle up to the top gives the height. Median of every
+    /// such column (walls 0.5 to 6 m away, heights 1.8 to 4 m), and how many there were.
+    static func heightFromColumns(_ pics: [Picture], floorZ: Double, quantile: Double = 0.5) -> (height: Double, columns: Int)? {
+        var hs: [Double] = []
+        for p in pics {
+            let o = p.origin
+            for (t, b) in zip(p.top, p.bottom) {
+                guard let dt = t, let db = b, db.z < -0.04, dt.z > 0.04 else { continue }
+                let s = (floorZ - o.z) / db.z
+                let foot = o + s * db
+                let dist = simd_length(SIMD2(foot.x - o.x, foot.y - o.y))
+                guard dist > 0.5, dist < 6 else { continue }
+                let h = o.z + dist * dt.z / simd_length(SIMD2(dt.x, dt.y)) - floorZ
+                if h > 1.8, h < 4 { hs.append(h) }
+            }
+        }
+        guard hs.count >= 20 else { return nil }
+        hs.sort()
+        return (hs[min(hs.count - 1, Int(Double(hs.count) * quantile))], hs.count)
+    }
+
     /// Adds one picture.
     mutating func add(_ L: Labels, frame f: RGBRoomFit.Frame) { add(Self.picture(L, frame: f)) }
 
@@ -217,11 +244,15 @@ struct RGBEdgeTracer: Sendable {
             let ang = 4 * atan2(d.y, d.x)
             dirC += len * cos(ang); dirS += len * sin(ang); dirWeight += len
         }
-        let before = theta
+        let before = theta, beforeCeiling = ceilingZ
         if let own = ownTheta, abs(remainder(own - theta, .pi / 2)) > 2 * .pi / 180 {
             theta = own
         }
-        if theta != before {
+        if stored.count % 10 == 0, let r = Self.heightFromColumns(stored, floorZ: floorZ, quantile: 0.6), r.columns >= 200 {
+            ownHeight = r.height
+            if abs(floorZ + r.height - ceilingZ) >= 0.04 { ceilingZ = floorZ + r.height }
+        }
+        if theta != before || ceilingZ != beforeCeiling {
             walls = []; pictures = 0
             for q in stored { absorb(q) }
         } else {
@@ -233,11 +264,12 @@ struct RGBEdgeTracer: Sendable {
     /// while the edges haven't given their own yet.
     mutating func update(theta suggested: Double, floorZ newFloor: Double, ceilingZ newCeiling: Double) {
         let newTheta = ownTheta ?? suggested
+        let ceiling = ownHeight.map { newFloor + $0 } ?? newCeiling
         let dt = abs(remainder(newTheta - theta, .pi / 2))
         // Heights move only by 10 cm or more: each move lays every line again, and small ones made lines jump and
         // vanish (Eli, 2026-12-13).
-        guard dt > 2 * .pi / 180 || abs(newFloor - floorZ) >= 0.1 || abs(newCeiling - ceilingZ) >= 0.1 else { return }
-        theta = newTheta; floorZ = newFloor; ceilingZ = newCeiling
+        guard dt > 2 * .pi / 180 || abs(newFloor - floorZ) >= 0.1 || abs(ceiling - ceilingZ) >= 0.1 else { return }
+        theta = newTheta; floorZ = newFloor; ceilingZ = ceiling
         walls = []; pictures = 0
         for p in stored { absorb(p) }
     }

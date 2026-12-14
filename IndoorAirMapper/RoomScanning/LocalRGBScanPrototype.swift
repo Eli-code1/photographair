@@ -1142,21 +1142,24 @@ final class LocalRGBScanCapture {
         traceBusy = true
         lastTraceTime = frame.timestamp
         let mine = walk
+        // Labelling, laying every picture again when the room's direction or heights move, and choosing what to
+        // show all run off the main thread (one at a time: traceBusy).
+        let start = tracer ?? RGBEdgeTracer(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ)
+        let points = worldPoints.values.map { RGBConvert.fitPoint($0.0) }
         Task {
-            let picture = await Task.detached(priority: .utility) { () -> RGBEdgeTracer.Picture? in
+            let done = await Task.detached(priority: .utility) { () -> (RGBEdgeTracer, TracedLines)? in
                 guard let labels = labeller.labels(buffer, turns: turns) else { return nil }
-                return RGBEdgeTracer.picture(labels, frame: fit)
+                var t = start
+                t.update(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ)
+                t.add(RGBEdgeTracer.picture(labels, frame: fit))
+                let shown = t.shown(points: points)
+                return (t, TracedLines(walls: shown.walls, corners: shown.corners, floorZ: t.floorZ, ceilingZ: t.ceilingZ))
             }.value
             guard self.walk == mine else { return }
             self.traceBusy = false
-            guard self.isScanning, let picture else { return }
-            var t = self.tracer ?? RGBEdgeTracer(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ)
-            t.update(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ)
-            t.add(picture)
+            guard self.isScanning, let (t, lines) = done else { return }
             self.tracer = t
-            let points = self.worldPoints.values.map { RGBConvert.fitPoint($0.0) }
-            let shown = t.shown(points: points)
-            self.traced = TracedLines(walls: shown.walls, corners: shown.corners, floorZ: t.floorZ, ceilingZ: t.ceilingZ)
+            self.traced = lines
         }
     }
 
