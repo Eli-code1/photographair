@@ -1,0 +1,11 @@
+CO2GuideHarnessUITests
+CO2PageUITests
+DesignDUITests
+FurnitureUITests
+ReviewSaveInProgressUITests
+RoomLocationUITests
+RoomScreenDesignUITests
+ScanEndCO2UITests
+ScanPrivacyNoteUITests
+ScanVentDismissUITests
+ScanVentTapBringUpUITests

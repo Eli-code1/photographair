@@ -1,0 +1,39 @@
+name: Screen tests
+
+# Every screen test class and the app's own unit tests, in five pieces at once on GitHub's free standard Macs (the
+# most a free account runs side by side). By the Run workflow button only, for a release check. These Macs are slow,
+# so every wait may take four times as long and a failed test is tried once more.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  piece:
+    name: Screen tests ${{ matrix.piece }} of 5
+    runs-on: xcode-27
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        piece: [1, 2, 3, 4, 5]
+    env:
+      TEST_RUNNER_UITEST_WAIT_SCALE: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use Xcode 27.1
+        run: sudo xcode-select -s /Applications/Xcode_27.1.app
+      - name: Run the piece
+        run: Scripts/ci/screen-piece.sh ${{ matrix.piece }}
+      - name: Keep the results when something fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens-${{ matrix.piece }}-xcresult
+          path: screens-${{ matrix.piece }}.xcresult
+          retention-days: 3

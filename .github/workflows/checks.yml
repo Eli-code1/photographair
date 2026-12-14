@@ -1,0 +1,42 @@
+name: Checks
+
+# Every push to build-2, and the Run workflow button: the package suite and an app compile on GitHub's free standard
+# Macs, so a change is checked even when none of our own Macs are on. Only the owner can push or press the button;
+# nothing a stranger does (a fork, an issue, a pull request) starts this.
+on:
+  push:
+    branches: [build-2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package tests
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use Xcode 27.1
+        run: sudo xcode-select -s /Applications/Xcode_27.1.app
+      - name: Package suite
+        run: swift test --package-path Packages/IndoorAirMapperCore --parallel
+
+  app:
+    name: App compile
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use Xcode 27.1
+        run: sudo xcode-select -s /Applications/Xcode_27.1.app
+      - name: Compile for iPad
+        run: >
+          xcodebuild -project IndoorAirMapper.xcodeproj -scheme IndoorAirMapper
+          -destination 'generic/platform=iOS' -derivedDataPath .derivedData
+          CODE_SIGNING_ALLOWED=NO build -quiet
