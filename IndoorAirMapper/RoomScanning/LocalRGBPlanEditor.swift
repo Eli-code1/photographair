@@ -181,6 +181,9 @@ struct LocalRGBPlanEditor: View {
                     }
                     HStack {
                         lengthButton("Width", g.width) { ask("Width", g.width) { v in change { $0.setGapWidth(k, v) } } }
+                        lengthButton("Height", g.top - g.bottom) {
+                            ask("Height", g.top - g.bottom) { v in change { $0.setGapHeight(k, v) } }
+                        }
                         if g.kind == "window" {
                             lengthButton("Off the floor", g.bottom - plan.floor) {
                                 ask("Height Off the Floor", g.bottom - plan.floor) { v in

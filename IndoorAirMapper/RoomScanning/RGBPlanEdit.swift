@@ -302,6 +302,11 @@ struct RGBPlan: Codable, Equatable, Sendable {
         clampGap(k)
     }
 
+    /// Sets a door or window's height from its bottom: at least 30 cm, and never past the ceiling.
+    mutating func setGapHeight(_ k: Int, _ h: Double) {
+        gaps[k].top = min(gaps[k].bottom + max(0.3, h), floor + height)
+    }
+
     /// Adds a door (90 cm wide, floor to 2.03 m) or a window (1.2 m wide, 0.9 m to 2.1 m) in wall `wall` where the
     /// point `p` falls along it, and returns its index.
     @discardableResult
