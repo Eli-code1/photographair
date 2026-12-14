@@ -31,6 +31,15 @@ struct RGBCaptureFile: Codable, Sendable {
     var tracks: Tracks?
     /// Small pictures five times a second with their poses (a test of depth from matching neighbouring pictures).
     var denseFrames: [Frame]?
+    /// Furniture the live scan named from the pictures (RGBObjects), as it stood when the scan ended.
+    var namedObjects: [NamedObject]?
+
+    struct NamedObject: Codable, Sendable {
+        var kind: String
+        /// Four corners on the floor, fit world x, y (z up), flat.
+        var cornersXY: [Double]
+        var bottom: Double, top: Double
+    }
 
     struct Track: Sendable {
         var first: SIMD3<Float>
@@ -792,7 +801,8 @@ enum RGBProcess {
     /// before planes were kept has only the solid pieces, big ones first.
     static func furniture(_ c: RGBCaptureFile, voxels: [RGBFurniture.Box], fit: RGBRoomFit.Result) -> [RGBFurniture.Box] {
         let planes = RGBFurniture.fromPlanes(c.planes ?? [], fit: fit)
-        return RGBFurniture.combine(planes: planes, voxels: voxels, fit: fit)
+        let boxes = RGBFurniture.combine(planes: planes, voxels: voxels, fit: fit)
+        return RGBFurniture.name(boxes, by: c.namedObjects ?? [], fit: fit)
     }
 
     /// The iPhone's points, each with a picture that saw it, as the room fit groups them.

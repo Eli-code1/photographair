@@ -246,6 +246,37 @@ enum RGBFurniture {
         return out.map { snap($0, fit) }
     }
 
+    /// Gives each box the name of the furniture the live scan named from the pictures where one overlaps it by a
+    /// fifth or more (of the smaller), and adds the named pieces no box covers. Unnamed boxes keep their size guess.
+    static func name(_ boxes: [Box], by named: [RGBCaptureFile.NamedObject], fit: RGBRoomFit.Result) -> [Box] {
+        guard !named.isEmpty, let rot = fit.rot, let floorZ = fit.floor else { return boxes }
+        let R = simd_double2x2(rows: [SIMD2(rot[0][0], rot[0][1]), SIMD2(rot[1][0], rot[1][1])])
+        let pieces: [Box] = named.compactMap { o in
+            guard o.cornersXY.count == 8 else { return nil }
+            let r = (0..<4).map { R * SIMD2(o.cornersXY[2 * $0], o.cornersXY[2 * $0 + 1]) }
+            return Box(x0: r.map(\.x).min()!, x1: r.map(\.x).max()!, y0: r.map(\.y).min()!, y1: r.map(\.y).max()!,
+                       bottom: max(floorZ, o.bottom), top: o.top, kind: o.kind, cells: 0)
+        }
+        func area(_ b: Box) -> Double { max(0, b.x1 - b.x0) * max(0, b.y1 - b.y0) }
+        func overlap(_ a: Box, _ b: Box) -> Double {
+            max(0, min(a.x1, b.x1) - max(a.x0, b.x0)) * max(0, min(a.y1, b.y1) - max(a.y0, b.y0))
+        }
+        var out = boxes
+        var used = Set<Int>()
+        for k in out.indices {
+            let best = pieces.indices.max { overlap(out[k], pieces[$0]) < overlap(out[k], pieces[$1]) }
+            if let j = best, overlap(out[k], pieces[j]) >= 0.2 * min(area(out[k]), area(pieces[j])) {
+                out[k].kind = pieces[j].kind
+                used.insert(j)
+            }
+        }
+        for (j, p) in pieces.enumerated() where !used.contains(j)
+            && !out.contains(where: { overlap($0, p) >= 0.2 * min(area($0), area(p)) }) {
+            out.append(snap(p, fit))
+        }
+        return out
+    }
+
     static func snap(_ box: Box, _ fit: RGBRoomFit.Result) -> Box {
         guard let walls = fit.walls else { return box }
         var b = box

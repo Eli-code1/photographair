@@ -11,6 +11,7 @@ final class RGBWallLabels: @unchecked Sendable {
     static let side = 448
     private let model: MLModel
     private let groups: [UInt8]
+    private let objects: [UInt8]
     private let context = CIContext()
 
     init?() {
@@ -25,6 +26,7 @@ final class RGBWallLabels: @unchecked Sendable {
         let names = o?["labels"] as? [String] ?? []
         guard !names.isEmpty else { return nil }
         groups = names.map(Self.group)
+        objects = names.map(RGBObjects.kind(of:))
     }
 
     static func group(_ n: String) -> UInt8 {  // 1 wall, 2 ceiling, 3 floor, 4 door, 5 window, 6 furniture, 0 other
@@ -59,13 +61,16 @@ final class RGBWallLabels: @unchecked Sendable {
         let s0 = arr.strides[0].intValue, s1 = arr.strides[1].intValue
         let ptr = arr.dataPointer.bindMemory(to: Int32.self, capacity: Self.side * Self.side)
         var g = [UInt8](repeating: 0, count: Self.side * Self.side)
+        var o = g
         for y in 0..<Self.side {
             for x in 0..<Self.side {
                 let c = Int(ptr[y * s0 + x * s1])
-                g[y * Self.side + x] = c >= 0 && c < groups.count ? groups[c] : 0
+                guard c >= 0 && c < groups.count else { continue }
+                g[y * Self.side + x] = groups[c]
+                o[y * Self.side + x] = objects[c]
             }
         }
-        return RGBEdgeTracer.Labels(w: Self.side, h: Self.side, g: g, turns: turns)
+        return RGBEdgeTracer.Labels(w: Self.side, h: Self.side, g: g, turns: turns, o: o)
     }
 }
 #endif

@@ -21,6 +21,8 @@ struct RGBEdgeTracer: Sendable {
         var w: Int, h: Int
         var g: [UInt8]
         var turns: Int
+        /// Per pixel, the furniture kind the picture model saw (RGBObjects.kinds; 0: none), when asked for.
+        var o: [UInt8] = []
         func at(_ x: Int, _ y: Int) -> UInt8 { g[y * w + x] }
     }
 

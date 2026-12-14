@@ -100,7 +100,7 @@ struct LocalRGBScanPrototypeView: View {
         ZStack(alignment: .top) {
             LiveEdgesView(session: capture.session, coach: capture.coach, live: capture.liveWalls,
                           floorY: capture.liveFloor ?? capture.floorGuess, surfaces: capture.liveSurfaces,
-                          traced: capture.traced)
+                          traced: capture.traced, objects: capture.liveObjects)
                 .ignoresSafeArea()
                 .accessibilityLabel("Live camera with the room's edges drawn in")
             VStack(spacing: 10) {
@@ -123,7 +123,8 @@ struct LocalRGBScanPrototypeView: View {
                     .background(.black.opacity(0.55), in: Capsule())
                 Spacer()
                 MiniRoomModel(coach: capture.coach, live: capture.liveWalls, floorY: capture.liveFloor ?? capture.floorGuess,
-                              surfaces: capture.liveSurfaces, camera: capture.cameraXY, heading: capture.headingXY)
+                              surfaces: capture.liveSurfaces, camera: capture.cameraXY, heading: capture.headingXY,
+                              objects: capture.liveObjects)
                     .frame(width: 220, height: 160)
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
                     .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -186,6 +187,7 @@ private struct LiveEdgesView: UIViewRepresentable {
     let floorY: Double?
     let surfaces: [RGBCaptureFile.Plane]
     let traced: TracedLines
+    let objects: [RGBObjects.Found]
 
     final class Coordinator {
         let root = SCNNode()
@@ -211,7 +213,18 @@ private struct LiveEdgesView: UIViewRepresentable {
         guard let floor = coach.floorZ ?? floorY else { return }
         let top = coach.ceilingZ ?? floor + 2.4
         func pt(_ p: SIMD2<Double>, _ z: Double) -> SIMD3<Float> { RGBConvert.arkitPoint(SIMD3(p.x, p.y, z)) }
-        // Tables and seats ARKit has found: a white box from the floor up to the surface.
+        // Furniture named from the pictures: a white box round each piece, like the LiDAR scan's.
+        for o in objects {
+            let tops = o.corners.map { pt($0, o.top) }, lows = o.corners.map { pt($0, o.bottom) }
+            for k in 0..<4 {
+                c.root.addChildNode(Self.line(tops[k], tops[(k + 1) % 4], .white))
+                c.root.addChildNode(Self.line(lows[k], lows[(k + 1) % 4], .white))
+                c.root.addChildNode(Self.line(lows[k], tops[k], .white))
+            }
+        }
+        let named = objects.map { o in o.corners.reduce(SIMD2<Double>(0, 0), +) / 4 }
+        // Tables and seats ARKit has found and the pictures haven't named: a white box from the floor up to the
+        // surface.
         for p in surfaces {
             let m = p.transformColumnMajor
             let T = simd_float4x4(columns: (SIMD4(m[0], m[1], m[2], m[3]), SIMD4(m[4], m[5], m[6], m[7]),
@@ -219,6 +232,8 @@ private struct LiveEdgesView: UIViewRepresentable {
             let h = SIMD2(p.width / 2, p.height / 2), cc = SIMD2(p.centerX, p.centerZ)
             let local = [cc + SIMD2(-h.x, -h.y), cc + SIMD2(h.x, -h.y), cc + SIMD2(h.x, h.y), cc + SIMD2(-h.x, h.y)]
             let topPts = local.map { q -> SIMD3<Float> in let w = T * SIMD4(q.x, 0, q.y, 1); return SIMD3(w.x, w.y, w.z) }
+            let mid = RGBConvert.fitPoint(topPts.reduce(SIMD3<Float>(0, 0, 0), +) / 4)
+            guard !named.contains(where: { simd_distance($0, SIMD2(mid.x, mid.y)) < 0.6 }) else { continue }
             let low = topPts.map { SIMD3($0.x, Float(floor), $0.z) }
             for k in 0..<4 {
                 c.root.addChildNode(Self.line(topPts[k], topPts[(k + 1) % 4], .white))
@@ -269,7 +284,8 @@ private struct LiveEdgesView: UIViewRepresentable {
                                          $0.transformColumnMajor[13]) }.joined(separator: ";")
         let tr = traced.walls.map { f2($0.0) + f2($0.1) + ($0.2 ? "t" : "") + ($0.3 ? "f" : "") }.joined(separator: ";") + "/" + traced.corners.map(f2).joined(separator: ";")
             + String(format: "/%.2f,%.2f", traced.floorZ, traced.ceilingZ)
-        return [walls, lw, target, surf, tr, String(format: "%.2f|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0, floorY ?? 0)]
+        let obj = objects.map { o in o.corners.map(f2).joined() + String(format: "%.2f,%.2f", o.bottom, o.top) }.joined(separator: ";")
+        return [walls, lw, target, surf, tr, obj, String(format: "%.2f|%.2f|%.2f", coach.floorZ ?? 0, coach.ceilingZ ?? 0, floorY ?? 0)]
             .joined(separator: "|")
     }
 
@@ -312,6 +328,7 @@ private struct MiniRoomModel: UIViewRepresentable {
     let surfaces: [RGBCaptureFile.Plane]
     let camera: SIMD2<Double>?
     let heading: SIMD2<Double>?
+    var objects: [RGBObjects.Found] = []
 
     final class Coordinator {
         let content = SCNNode()
@@ -432,6 +449,7 @@ private struct MiniRoomModel: UIViewRepresentable {
             + "|" + coach.outline.map { String(format: "%.2f,%.2f", $0.x, $0.y) }.joined(separator: ";")
             + "|" + coach.furniture.map { String(format: "%.1f,%.1f", $0.corners[0].x, $0.corners[0].y) }.joined(separator: ";")
             + "|\(surfaces.count)"
+            + "|" + objects.map { String(format: "%.1f,%.1f,%.1f", $0.corners[0].x, $0.corners[0].y, $0.top) }.joined(separator: ";")
         if key != c.drawn {
             c.drawn = key
             c.content.childNodes.forEach { $0.removeFromParentNode() }
@@ -470,7 +488,12 @@ private struct MiniRoomModel: UIViewRepresentable {
                     }
                 }
             }
-            for p in coach.furniture {
+            // Furniture named from the pictures first; the other boxes only where none of those stands.
+            let named = objects.map { o in o.corners.reduce(SIMD2<Double>(0, 0), +) / 4 }
+            for o in objects {
+                if let n = block(o.corners, bottom: o.bottom, top: o.top) { c.content.addChildNode(n) }
+            }
+            for p in coach.furniture where !named.contains(where: { simd_distance($0, p.corners.reduce(SIMD2(0, 0), +) / 4) < 0.6 }) {
                 if let n = block(p.corners, bottom: floor, top: p.top) { c.content.addChildNode(n) }
             }
             for p in surfaces {
@@ -486,6 +509,7 @@ private struct MiniRoomModel: UIViewRepresentable {
                     }
                 let mid = corners.reduce(SIMD2(0, 0), +) / 4
                 let covered = coach.furniture.contains { simd_distance($0.corners.reduce(SIMD2(0, 0), +) / 4, mid) < 0.5 }
+                    || named.contains { simd_distance($0, mid) < 0.6 }
                 if !covered, let n = block(corners, bottom: floor, top: Double(m[13])) { c.content.addChildNode(n) }
             }
             // Frame the whole room: its middle and how far it reaches.
@@ -895,6 +919,10 @@ final class LocalRGBScanCapture {
     private(set) var tracer: RGBEdgeTracer?
     /// What the tracer shows right now (worked out when a picture is added, with ARKit's points).
     private(set) var traced = TracedLines()
+    /// Furniture named from the pictures (RGBObjects): each labelled picture votes for what every ARKit point in view
+    /// landed on.
+    private(set) var liveObjects: [RGBObjects.Found] = []
+    @ObservationIgnored private var objectVotes = RGBObjects.Votes<GridCell>()
     @ObservationIgnored private var wallLabels: RGBWallLabels?
     @ObservationIgnored private var labelsLoading = false
     @ObservationIgnored private var traceBusy = false
@@ -971,6 +999,8 @@ final class LocalRGBScanCapture {
         seamBusy = false
         tracer = nil
         traced = TracedLines()
+        liveObjects = []
+        objectVotes = RGBObjects.Votes<GridCell>()
         traceBusy = false
         lastTraceTime = 0
         coaching = false
@@ -1114,7 +1144,11 @@ final class LocalRGBScanCapture {
                               pointFrameIndex: tags,
                               scanSeconds: lastTimestamp.flatMap { l in firstTimestamp.map { l - $0 } },
                               planes: currentPlanes(), tracks: full ? RGBCaptureFile.Tracks(Array(tracks.values)) : nil,
-                              denseFrames: full && !denseFrames.isEmpty ? denseFrames : nil)
+                              denseFrames: full && !denseFrames.isEmpty ? denseFrames : nil,
+                              namedObjects: liveObjects.isEmpty ? nil : liveObjects.map {
+                                  RGBCaptureFile.NamedObject(kind: $0.kind, cornersXY: $0.corners.flatMap { [$0.x, $0.y] },
+                                                             bottom: $0.bottom, top: $0.top)
+                              })
     }
 
     /// The lines in this camera picture, laid on the floor (one picture at a time, off the main thread).
@@ -1184,23 +1218,30 @@ final class LocalRGBScanCapture {
         // Labelling, laying every picture again when the room's direction or heights move, and choosing what to
         // show all run off the main thread (one at a time: traceBusy).
         let start = tracer ?? RGBEdgeTracer(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ)
-        let points = worldPoints.values.map { RGBConvert.fitPoint($0.0) }
+        let keyed = worldPoints.map { ($0.key, RGBConvert.fitPoint($0.value.0)) }
+        let votes = objectVotes
         Task {
-            let done = await Task.detached(priority: .utility) { () -> (RGBEdgeTracer, TracedLines)? in
+            let done = await Task.detached(priority: .utility) { () -> (RGBEdgeTracer, TracedLines, [RGBObjects.Found])? in
                 guard let labels = labeller.labels(buffer, turns: turns) else { return nil }
+                let points = keyed.map(\.1)
                 var t = start
                 let zs = points.map(\.z).sorted()
                 t.update(theta: theta, floorZ: floorZ, ceilingZ: ceilingZ,
                          pointsTop: zs.count > 2000 ? zs[Int(Double(zs.count) * 0.995)] : nil)
                 t.add(RGBEdgeTracer.picture(labels, frame: fit))
                 let shown = t.shown(points: points)
-                return (t, TracedLines(walls: shown.walls, corners: shown.corners, floorZ: t.floorZ, ceilingZ: t.ceilingZ))
+                votes.add(labels, frame: fit, points: keyed)
+                let named = keyed.compactMap { k, p in votes.kind(k).map { (p, $0) } }
+                let objects = RGBObjects.boxes(named, floorZ: t.floorZ, theta: t.theta)
+                return (t, TracedLines(walls: shown.walls, corners: shown.corners, floorZ: t.floorZ, ceilingZ: t.ceilingZ),
+                        objects)
             }.value
             guard self.walk == mine else { return }
             self.traceBusy = false
-            guard self.isScanning, let (t, lines) = done else { return }
+            guard self.isScanning, let (t, lines, objects) = done else { return }
             self.tracer = t
             self.traced = lines
+            self.liveObjects = objects
         }
     }
 
