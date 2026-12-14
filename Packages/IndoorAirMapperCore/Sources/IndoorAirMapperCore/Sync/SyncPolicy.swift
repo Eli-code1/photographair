@@ -112,7 +112,9 @@ public enum SyncStatus: Equatable, Sendable {
     /// Task 87: the lab refused the last send (a list, a file, the key). It tries again.
     case labRefused
     /// Task 150: LabKey refused the key itself (a 401, or a 403 the client gives to the key) and took nothing in that
-    /// run. Rooms, readings and review go on; what waits stays waiting and goes once LabKey takes requests again.
+    /// run. Once the lab has taken a file from this iPad, a 403 on files alone is the key's role instead
+    /// (`SyncRunReport.keyRefused(stoppedBy:labTookBefore:)`). Rooms, readings and review go on; what waits stays
+    /// waiting and goes once LabKey takes requests again.
     case labKeyUnavailable
     /// Task b114: everything that may go went, but pictures wait for a person's check on their room's screen, so it
     /// isn't done (the owner read "Everything sent" while the pictures of a scan waited).
@@ -121,7 +123,7 @@ public enum SyncStatus: Equatable, Sendable {
     /// `lastRefused`: the last run ended with a refusal of the lab. It wins over "Everything sent"
     /// and "trying again soon", never over a hold that names what the person can change.
     ///
-    /// `keyRefused` (task 150): the last run's refusal was of the key itself (`SyncRunReport.keyRefused`). It shows in
+    /// `keyRefused` (task 150): the last run's refusal was of the key itself (`SyncRunReport.keyRefused(stoppedBy:labTookBefore:)`). It shows in
     /// place of the lab's other refusals, with the same priority.
     ///
     /// `counted`: this launch has counted the files (`SyncPlan.make` ran). Until then 0 files left means nothing.

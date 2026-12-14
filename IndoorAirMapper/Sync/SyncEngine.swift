@@ -786,8 +786,9 @@ struct SyncDeviceFacts: Sendable {
         persist()
         if !checkMode { askForTheProcessingTask() }
         lastRefused = report.anyRefused
-        // Task 150: a run stopped by a refused key it never wrote down (the end of the run) counts too.
-        lastKeyRefused = report.keyRefused(stoppedBy: stopError)
+        // Task 150: a run stopped by a refused key it never wrote down (the end of the run) counts too. Once the lab
+        // has taken a file from this iPad (`lastSentAt`, kept across launches), a 403 on files alone is the key's role.
+        lastKeyRefused = report.keyRefused(stoppedBy: stopError, labTookBefore: lastSentAt != nil)
         if failed || report.anyRefused {
             failures += 1
             if !checkMode { scheduleRetry() }

@@ -393,8 +393,9 @@ final class SyncEngineTests: AppModelTestCase {
 
     /// Task 150: an add-only key. Its rows and new files go; the project's file, which the lab already holds, gets 403 for
     /// its conditional PUT and its look, so it stays pending and is never marked sent. A run where something went never
-    /// counts as the key refused (`SyncRunReport.keyRefused`); a later run that only tries that file and takes nothing
-    /// ends as the key not accepted (task b101's final 403), so its line may then be the connection's.
+    /// counts as the key refused (`SyncRunReport.keyRefused`). A later run that only tries that file and takes nothing
+    /// still ends as the key not accepted (task b101's final 403), but the lab has taken a file from this iPad before,
+    /// so its line stays the lab's refusal, not the connection's (`keyRefused(stoppedBy:labTookBefore:)`).
     func testAnAddOnlyKeyKeepsTheFileItCannotConfirmPending() async throws {
         let environment = environment()
         _ = try await DemoClassroom.install(into: environment.projectStore)

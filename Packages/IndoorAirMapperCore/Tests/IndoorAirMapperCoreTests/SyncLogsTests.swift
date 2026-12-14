@@ -313,6 +313,40 @@ final class SyncRunReportTests: XCTestCase {
         XCTAssertFalse(waits.keyRefused, "a file set aside waits; the end of the run decides")
     }
 
+    /// A key that may add but not replace (the second review's `submitter`): the first run took the rows, and the
+    /// project's file the lab already holds is refused with a 403 on every retry, where nothing else is left to take.
+    /// The lab took this key in an earlier run, so that 403 is the key's role and the status stays "the lab didn't take
+    /// the last send" (SettingsUITests on 2026-12-13 caught it saying the connection was away). A 401 is still the key.
+    func testA403OnARetryIsTheRoleWhenTheLabTookTheKeyBefore() {
+        var retry = SyncRunReport()
+        retry.record(.photo, .failure(LabKeyError.keyNotAccepted(status: 403)))
+        XCTAssertTrue(retry.keyRefused(stoppedBy: nil), "on its own a 403 with nothing taken looks like the key")
+        XCTAssertFalse(retry.keyRefused(stoppedBy: nil, labTookBefore: true), "the lab took this key in an earlier run")
+        XCTAssertFalse(retry.keyRefused(stoppedBy: LabKeyError.keyNotAccepted(status: 403), labTookBefore: true))
+        XCTAssertTrue(retry.keyRefused(stoppedBy: nil, labTookBefore: false), "a key the lab never took")
+
+        var revoked = SyncRunReport()
+        revoked.record(.photo, .failure(LabKeyError.keyNotAccepted(status: 401)))
+        XCTAssertTrue(revoked.keyRefused(stoppedBy: nil, labTookBefore: true), "a 401 is the key, whatever went before")
+        XCTAssertTrue(SyncRunReport().keyRefused(stoppedBy: LabKeyError.keyNotAccepted(status: 401), labTookBefore: true))
+
+        // Review: only a refused file is excused. Rows refused, or a run stopped before any file was refused (the token
+        // refused), is still the key on an iPad that sent before.
+        var rows = SyncRunReport()
+        rows.record(.devices, .failure(LabKeyError.keyNotAccepted(status: 403)))
+        XCTAssertTrue(rows.keyRefused(stoppedBy: nil, labTookBefore: true), "rows refused are the key")
+        XCTAssertTrue(SyncRunReport().keyRefused(stoppedBy: LabKeyError.keyNotAccepted(status: 403), labTookBefore: true),
+                      "the token refused before any file")
+        var endOfRun = SyncRunReport()
+        endOfRun.record(.photo, .failure(LabKeyError.keyNotAccepted(status: 403)))
+        XCTAssertFalse(endOfRun.keyRefused(stoppedBy: LabKeyError.keyNotAccepted(status: 403), labTookBefore: true),
+                       "the end of a run that only had the held file left")
+        var tookSomething = SyncRunReport()
+        tookSomething.record(.devices, .success(.created))
+        tookSomething.record(.roomVersions, .failure(LabKeyError.keyNotAccepted(status: 403)))
+        XCTAssertFalse(tookSomething.keyRefused(stoppedBy: nil, labTookBefore: true), "as in one run: the key was taken")
+    }
+
     /// Task 150, independent review: a 401 is the key, even after a row and a file went in the same run (the key was
     /// revoked mid-run). A 403 after work went stays the narrower refusal of the lab.
     func testA401IsTheKeyEvenAfterWorkWentInTheSameRun() {

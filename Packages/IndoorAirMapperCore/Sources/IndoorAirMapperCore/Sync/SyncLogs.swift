@@ -349,6 +349,10 @@ public struct SyncRunReport: Sendable {
     public private(set) var anyKeyNotAccepted403 = false
     /// Task 150: the lab took something in this run (created, or a duplicate it already holds), so it took the key.
     public private(set) var anyTaken = false
+    /// The 403s given to the key, by what was refused: rows (a list) or files (a room's, the project's, the record of
+    /// the yes, the term map, logs; the end of a run records every waiting file this way before it stops).
+    public private(set) var anyRowKeyNotAccepted403 = false
+    public private(set) var anyFileKeyNotAccepted403 = false
 
     /// Task 150: LabKey refused the key itself: any 401, or a 403 given to the key with nothing taken in the run.
     public var keyRefused: Bool { anyKeyRefused401 || (anyKeyNotAccepted403 && !anyTaken) }
@@ -359,6 +363,27 @@ public struct SyncRunReport: Sendable {
         return keyRefused || status == 401 || !anyTaken
     }
 
+    /// The rule across runs, for the status line. `labTookBefore`: the lab has taken a file from this iPad in an earlier
+    /// run. Then a 403 on files alone is the key's role, not the key, even in a retry where nothing else was left to take:
+    /// a key that may add but not replace, whose project file the lab already holds, gets a 403 for that file on every
+    /// retry. A 403 on rows, or one that stopped the run before any file was refused (the token), is still the key, and
+    /// a 401 is the key whatever went before. What is marked sent never depends on this.
+    public func keyRefused(stoppedBy error: Error?, labTookBefore: Bool) -> Bool {
+        if anyKeyRefused401 { return true }
+        let stopped403: Bool
+        switch error {
+        case LabKeyError.keyNotAccepted(let status)?:
+            if status == 401 { return true }
+            stopped403 = true
+        default:
+            stopped403 = false
+        }
+        guard labTookBefore else { return keyRefused(stoppedBy: error) }
+        if anyTaken { return false }
+        if anyRowKeyNotAccepted403 { return true }
+        return stopped403 && !anyFileKeyNotAccepted403
+    }
+
     public init() {}
 
     public mutating func record(_ list: SyncList, _ result: Result<LabKeyAnswer, Error>) {
@@ -366,6 +391,7 @@ public struct SyncRunReport: Sendable {
         if lists[list]?[key] == nil { listOrder[list, default: []].append(key) }
         lists[list, default: [:]][key, default: 0] += 1
         note(key)
+        if key.word == .keyNotAccepted, key.code != 401 { anyRowKeyNotAccepted403 = true }
         if Self.isRefusal(key.word) {
             anyRefused = true
             if !refusedLists.contains(list) { refusedLists.append(list) }
@@ -377,6 +403,7 @@ public struct SyncRunReport: Sendable {
         if kinds[kind]?[key] == nil { kindOrder[kind, default: []].append(key) }
         kinds[kind, default: [:]][key, default: 0] += 1
         note(key)
+        if key.word == .keyNotAccepted, key.code != 401 { anyFileKeyNotAccepted403 = true }
         if Self.isRefusal(key.word) { anyRefused = true }
     }
 
