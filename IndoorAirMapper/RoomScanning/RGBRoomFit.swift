@@ -17,7 +17,8 @@ enum RGBRoomFit {
     nonisolated(unsafe) static var narrowCut = 1.0
     /// Experimental parts of the fit, switched on by name from the test harness only (empty in the app):
     /// "dir" room direction from points whose surfaces face along each axis; "dirlines" room direction from separate
-    /// straight lines on both axes (directionByLines); "lines" more possible wall lines;
+    /// straight lines on both axes (directionByLines); "outerfree" a wall line where the open floor ends past the outermost
+    /// one (outerFreeLines); "lines" more possible wall lines;
     /// "cut" the room chosen by one balanced decision over the grid's cells (cutInside).
     nonisolated(unsafe) static var experiment: Set<String> = []
     /// cutInside's weights: unseen area kept inside (per m2), any wall drawn (per m), a wall drawn where no points
@@ -685,6 +686,11 @@ enum RGBRoomFit {
             xl = xl.reduce(into: [Double]()) { if let l = $0.last, $1 - l < 0.15 { return }; $0.append($1) }
             yl = yl.reduce(into: [Double]()) { if let l = $0.last, $1 - l < 0.15 { return }; $0.append($1) }
         }
+        if experiment.contains("outerfree") {
+            // only inside the grid's own bounds, so no cell is empty
+            xl = (xl + outerFreeLines(room, across: true, origin: lo.x, lines: xl).filter { $0 > lo.x + cell && $0 < hi.x - cell }).sorted()
+            yl = (yl + outerFreeLines(room, across: false, origin: lo.y, lines: yl).filter { $0 > lo.y + cell && $0 < hi.y - cell }).sorted()
+        }
         let xs = [lo.x] + xl + [hi.x], ys = [lo.y] + yl + [hi.y]
         let cnx = xs.count - 1, cny = ys.count - 1
         func idx(_ x: Double, _ o: Double) -> Int { Int(((x - o) / cell).rounded(.toNearestOrEven)) }
@@ -898,6 +904,25 @@ enum RGBRoomFit {
 
     /// Lines where the region's edge runs straight: across = true gives x positions (edges between columns i and
     /// i + 1), false y positions. A line needs 50 cm of edge (after a light smoothing) and is the local peak.
+    /// Where the chosen room's open floor runs on past the outermost wall line on a side (by 30 cm or more), one more
+    /// line where it ends, so the cells the camera walked aren't lost in the outer ring (the "outerfree" switch, off in
+    /// the app). A column of open floor counts once it holds 50 cm or more of it, so a sliver doesn't. The cells
+    /// between still need to be half open floor or more to be inside.
+    static func outerFreeLines(_ g: Grid, across: Bool, origin: Double, lines: [Double]) -> [Double] {
+        guard let first = lines.min(), let last = lines.max() else { return [] }
+        let n = across ? g.nx : g.ny, m = across ? g.ny : g.nx
+        var lo: Int?, hi: Int?
+        for i in 0..<n {
+            var c = 0
+            for j in 0..<m where across ? g[i, j] : g[j, i] { c += 1 }
+            if Double(c) * cell >= 0.5 { if lo == nil { lo = i }; hi = i }
+        }
+        var out: [Double] = []
+        if let lo { let x = origin + Double(lo) * cell; if x < first - 0.3 { out.append(x) } }
+        if let hi { let x = origin + Double(hi + 1) * cell; if x > last + 0.3 { out.append(x) } }
+        return out
+    }
+
     static func edgeLines(_ g: Grid, across: Bool, origin: Double) -> [Double] {
         let n = across ? g.nx : g.ny, m = across ? g.ny : g.nx
         guard n > 2 else { return [] }
