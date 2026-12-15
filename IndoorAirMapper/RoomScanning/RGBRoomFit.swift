@@ -592,7 +592,9 @@ enum RGBRoomFit {
         guard nx > 0, ny > 0, nx * ny < 4_000_000 else { return .fail("room too large", floor: fz, ceiling: ceiling) }
         // "rays": a line of sight to any point below the ceiling crosses the room too (picture rails, the top of the
         // wall, the ceiling's edge), so it carves open floor out to the walls past the furniture.
-        let carveTop = experiment.contains("rays") ? (ceiling.map { $0 - 0.1 } ?? fz + 2.8) : top
+        // Without "rays", sight lines keep the 1.9 m limit even when "nocap" lifts it for wall points, so the two
+        // switches stay apart.
+        let carveTop = experiment.contains("rays") ? (ceiling.map { $0 - 0.1 } ?? fz + 2.8) : (st.byPosition ? min(top, fz + 1.9) : top)
         let (free, seenFloor) = carve(sets, floor: fz, top: carveTop, rot: rot, origin: lo, nx: nx, ny: ny)
         var freemask = Grid(nx, ny)
         for k in freemask.v.indices { freemask.v[k] = free[k] >= Int32(st.freeMin) || seenFloor[k] >= Int32(st.floorMin) }
