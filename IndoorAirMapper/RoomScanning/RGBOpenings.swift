@@ -245,12 +245,17 @@ enum RGBOpenings {
             if let g = groups.firstIndex(where: { g in pairs[g[0]].kind == pairs[k].kind
                 && simd_length((pairs[g[0]].a + pairs[g[0]].b) / 2 - m) < 0.3 }) { groups[g].append(k) } else { groups.append([k]) }
         }
-        func places(_ g: [Int]) -> Int {
-            var spots: [SIMD2<Double>] = []
-            for k in g { for o in pairs[k].from where !spots.contains(where: { simd_length($0 - o) < 0.3 }) { spots.append(o) } }
-            return spots.count
+        // Any three camera spots of the group, each 30 cm or more from the other two (so the order the boxes come in
+        // never matters).
+        func threePlaces(_ g: [Int]) -> Bool {
+            let o = g.flatMap { pairs[$0].from }
+            func apart(_ i: Int, _ j: Int) -> Bool { simd_length(o[i] - o[j]) >= 0.3 }
+            for i in o.indices { for j in o.indices where j > i && apart(i, j) {
+                for k in o.indices where k > j && apart(i, k) && apart(j, k) { return true }
+            } }
+            return false
         }
-        return groups.filter { places($0) >= 3 }.map { g in
+        return groups.filter(threePlaces).map { g in
             func med(_ v: [Double]) -> Double { let s = v.sorted(); return s[s.count / 2] }
             // jambs in a consistent order (a pair's left and right can swap with the viewing side)
             let ref = pairs[g[0]]
