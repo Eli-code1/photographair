@@ -12,6 +12,13 @@ enum RGBRoomFit {
     static let cell = 0.05
     static let wallBandLow = 1.0
     static let minWall = 0.30
+    /// Parts of the room narrower than this are cut off as stray bulges (and so are recesses and jutting walls
+    /// narrower than it). Set from outside only by the test harness, to measure other widths on the practice homes.
+    nonisolated(unsafe) static var narrowCut = 1.0
+    /// Steps in the outline shorter than this are flattened. 20 cm, chosen on the 25 practice homes of
+    /// nolidar-test's split (corners 30 cm off against 40 at 30 cm steps, 12 cm steps adding twice the made-up walls)
+    /// and checked once on the held-out homes (37 against 41 cm). Set from outside only by the test harness.
+    nonisolated(unsafe) static var stepMin = 0.20
     static let maxRange = 5.0
     static let minRange = 0.25
     static let grid = 0.045
@@ -571,6 +578,7 @@ enum RGBRoomFit {
         var freemask = Grid(nx, ny)
         for k in freemask.v.indices { freemask.v[k] = free[k] >= Int32(st.freeMin) || seenFloor[k] >= Int32(st.floorMin) }
 
+        // 1 m across: wide enough that the room seen through a doorway stays a separate piece.
         let r = Int((0.50 / cell).rounded())
         let dk = disk(r)
         var closedG = erode(dilate(freemask, square(st.close)), square(st.close))
@@ -627,14 +635,15 @@ enum RGBRoomFit {
         for k in inside.v.indices { inside.v[k] = lab2[k] == big2 }
         inside = fillHoles(inside)
 
-        // cut off parts narrower than 1 m
+        // cut off parts narrower than narrowCut (1 m)
         var cm = Grid(nx, ny)
         for i in 0..<cnx { for j in 0..<cny where inside[i, j] {
             let a0 = idx(xs[i], lo.x), a1 = min(nx, idx(xs[i + 1], lo.x))
             let b0 = idx(ys[j], lo.y), b1 = min(ny, idx(ys[j + 1], lo.y))
             if a1 > a0 && b1 > b0 { for p in a0..<a1 { for q in b0..<b1 { cm[p, q] = true } } }
         } }
-        let opened = dilate(erode(cm, dk), dk)
+        let dn = disk(Int((narrowCut / 2 / cell).rounded()))
+        let opened = dilate(erode(cm, dn), dn)
         let (lab3, n3) = label(opened)
         if n3 > 0 {
             var cnt = [Int](repeating: 0, count: n3 + 1)
@@ -657,7 +666,7 @@ enum RGBRoomFit {
         var area = 0.0
         for i in 0..<cnx { for j in 0..<cny where inside[i, j] { area += (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j]) } }
         var segs = boundaryWalls(inside, xs: xs, ys: ys)
-        if let loop = simplifyLoop(orderLoop(segs)) {
+        if let loop = simplifyLoop(orderLoop(segs), minLen: stepMin) {
             segs = loop.indices.map { k in
                 let a = loop[k], b = loop[(k + 1) % loop.count]
                 return (a, b, abs(a.x - b.x) < 1e-6 ? 0 : 1)
