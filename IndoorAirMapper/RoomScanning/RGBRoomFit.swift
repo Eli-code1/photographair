@@ -710,7 +710,8 @@ enum RGBRoomFit {
                                     "free": freemask.v.map { $0 ? 1 : 0 }, "closed": closedG.v.map { $0 ? 1 : 0 },
                                     "room": room.v.map { $0 ? 1 : 0 }, "xs": xs, "ys": ys, "inside": inside.v.map { $0 ? 1 : 0 },
                                     "cams": sets.map { let q = rot * SIMD2($0.cam.x, $0.cam.y); return [q.x, q.y] },
-                                    "wall": W.map { [$0.x, $0.y] }]
+                                    "wall": W.map { [$0.x, $0.y] },
+                                    "clues": openingClues.map { let a = rot * $0.0, b = rot * $0.1; return [a.x, a.y, b.x, b.y] }]
             if let data = try? JSONSerialization.data(withJSONObject: d) { try? data.write(to: URL(fileURLWithPath: path)) }
         }
         var segs = boundaryWalls(inside, xs: xs, ys: ys)
@@ -914,6 +915,9 @@ enum RGBRoomFit {
                     lab[m] = n; stack.append(m)
                 }
             }
+        }
+        if dumpPath != nil {
+            FileHandle.standardError.write("doorSplit: \(clues.count) clues, \(n) parts\n".data(using: .utf8)!)
         }
         guard n > 1 else { return g }
         var count = [Int](repeating: 0, count: n + 1)
