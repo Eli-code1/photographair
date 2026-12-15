@@ -151,36 +151,51 @@ enum RGBDepth {
     /// orientation: metres up to one scale, or relative inverse depth for Depth Anything 2.
     static func run(_ kind: RGBDepthKind, pictures: [Data], frames: [RGBRoomFit.Frame],
                     progress: @Sendable (Int) -> Void) throws -> [FloatMap?] {
-        let cfg = MLModelConfiguration()
-        cfg.computeUnits = .cpuAndGPU
-        var out: [FloatMap?] = []
+        // The graphics chip while the app is on screen; once it leaves, the models are loaded again for the
+        // processor and Neural Engine (a backgrounded app can't use the graphics chip), and a picture that failed
+        // as the app left is tried once more that way.
+        var units = RGBAppState.units(onScreen: .cpuAndGPU)
+        func load(_ u: URL, function: String? = nil) throws -> MLModel {
+            let cfg = MLModelConfiguration()
+            cfg.computeUnits = units
+            if let function { cfg.functionName = function }
+            return try MLModel(contentsOf: u, configuration: cfg)
+        }
+        /// Runs `body` for each picture, reloading with `reload` when the app has left the screen since loading.
+        func each(_ reload: () throws -> Void, _ body: (Int, Data) throws -> FloatMap?) throws -> [FloatMap?] {
+            var out: [FloatMap?] = []
+            for (i, jpeg) in pictures.enumerated() {
+                if units != .cpuAndNeuralEngine, RGBAppState.inBackground { units = .cpuAndNeuralEngine; try reload() }
+                do {
+                    out.append(try autoreleasepool { try body(i, jpeg) })
+                } catch where units != .cpuAndNeuralEngine && RGBAppState.inBackground {
+                    units = .cpuAndNeuralEngine
+                    try reload()
+                    out.append(try autoreleasepool { try body(i, jpeg) })
+                }
+                progress(i + 1)
+            }
+            return out
+        }
         switch kind {
         case .depthPro2:
             guard let u = url("depthpro2-s_w4") else { throw CocoaError(.fileNoSuchFile) }
-            cfg.functionName = "res_854x480"
-            let m = try MLModel(contentsOf: u, configuration: cfg)
-            let state = m.makeState()
-            for (i, jpeg) in pictures.enumerated() {
-                out.append(try autoreleasepool { try depthPro2(m, state: state, jpeg: jpeg, frame: frames[i]) })
-                progress(i + 1)
+            var m = try load(u, function: "res_854x480")
+            var state = m.makeState()
+            return try each({ m = try load(u, function: "res_854x480"); state = m.makeState() }) { i, jpeg in
+                try depthPro2(m, state: state, jpeg: jpeg, frame: frames[i])
             }
         case .depthAnything2:
             guard let u = url("DepthAnythingV2SmallF16") else { throw CocoaError(.fileNoSuchFile) }
-            let m = try MLModel(contentsOf: u, configuration: cfg)
-            for (i, jpeg) in pictures.enumerated() {
-                out.append(try autoreleasepool { try depthAnything2(m, jpeg: jpeg, frame: frames[i]) })
-                progress(i + 1)
-            }
+            var m = try load(u)
+            return try each({ m = try load(u) }) { i, jpeg in try depthAnything2(m, jpeg: jpeg, frame: frames[i]) }
         case .depthAnything3:
             guard let ul = url("DA3SmallLandscape"), let up = url("DA3SmallPortrait") else { throw CocoaError(.fileNoSuchFile) }
-            let land = try MLModel(contentsOf: ul, configuration: cfg)
-            let port = try MLModel(contentsOf: up, configuration: cfg)
-            for (i, jpeg) in pictures.enumerated() {
-                out.append(try autoreleasepool { try depthAnything3(land: land, port: port, jpeg: jpeg, frame: frames[i]) })
-                progress(i + 1)
+            var land = try load(ul), port = try load(up)
+            return try each({ land = try load(ul); port = try load(up) }) { i, jpeg in
+                try depthAnything3(land: land, port: port, jpeg: jpeg, frame: frames[i])
             }
         }
-        return out
     }
 
     /// The upright picture at 256 x 192 (as the Mac test), its quarter turns, and its focal length.

@@ -15,6 +15,7 @@
 	<array>
 		<string>edu.wisc.pathology.photographair.sync.catchup</string>
 		<string>edu.wisc.pathology.photographair.sync.refresh</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).roomprocessing.*</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

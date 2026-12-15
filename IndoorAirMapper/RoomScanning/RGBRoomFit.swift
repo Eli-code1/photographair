@@ -29,10 +29,10 @@ enum RGBRoomFit {
     nonisolated(unsafe) static var openingClues: [(SIMD2<Double>, SIMD2<Double>)] = []
     /// Test harness only: where to write the fit's grids for a picture of them (nil: nowhere).
     nonisolated(unsafe) static var dumpPath: String?
-    /// Steps in the outline shorter than this are flattened. 20 cm, chosen on the 25 practice homes of
-    /// nolidar-test's split (corners 30 cm off against 40 at 30 cm steps, 12 cm steps adding twice the made-up walls)
-    /// and checked once on the held-out homes (37 against 41 cm). Set from outside only by the test harness.
-    nonisolated(unsafe) static var stepMin = 0.20
+    /// Steps in the outline shorter than this are flattened. 30 cm: 20 cm (chosen on the practice homes, corners 37
+    /// against 41 cm on the held-out ones) gave the same areas on Eli's scans but 4 to 14 more short walls, and he saw
+    /// the lines get worse (2026-12-15). Set from outside only by the test harness.
+    nonisolated(unsafe) static var stepMin = 0.30
     static let maxRange = 5.0
     static let minRange = 0.25
     static let grid = 0.045

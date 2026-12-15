@@ -31,13 +31,24 @@ enum RGBOpenings {
     static func sightings(pictures: [Data], frames: [RGBRoomFit.Frame],
                           progress: @Sendable (Int) -> Void) throws -> [Sighting] {
         guard let u = RGBDepth.url(modelName) else { throw CocoaError(.fileNoSuchFile) }
-        let cfg = MLModelConfiguration()
-        cfg.computeUnits = .all
-        let model = try MLModel(contentsOf: u, configuration: cfg)
+        // Every unit while the app is on screen; the processor and Neural Engine once it leaves (a backgrounded app
+        // can't use the graphics chip), with a picture that failed as it left tried once more that way.
+        var units = RGBAppState.units(onScreen: .all)
+        func load() throws -> MLModel {
+            let cfg = MLModelConfiguration()
+            cfg.computeUnits = units
+            return try MLModel(contentsOf: u, configuration: cfg)
+        }
+        var model = try load()
         var out: [Sighting] = []
         for (i, jpeg) in pictures.enumerated() {
-            try autoreleasepool {
-                out += try look(model, jpeg: jpeg, frame: frames[i], index: i)
+            if units != .cpuAndNeuralEngine, RGBAppState.inBackground { units = .cpuAndNeuralEngine; model = try load() }
+            do {
+                try autoreleasepool { out += try look(model, jpeg: jpeg, frame: frames[i], index: i) }
+            } catch where units != .cpuAndNeuralEngine && RGBAppState.inBackground {
+                units = .cpuAndNeuralEngine
+                model = try load()
+                try autoreleasepool { out += try look(model, jpeg: jpeg, frame: frames[i], index: i) }
             }
             progress(i + 1)
         }

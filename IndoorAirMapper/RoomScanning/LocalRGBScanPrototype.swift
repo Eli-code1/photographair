@@ -1522,10 +1522,17 @@ final class LocalRGBScanCapture {
         let me = showing
         processing = "Finding the room"
         result = nil
+        // Keeps going if Eli leaves the app: the system shows the progress, and the models move off the graphics
+        // chip once the app is in the background. About one step per picture per model, plus the doors and windows.
+        let kinds = RGBDepthKind.allCases.filter { RGBDepth.available($0) }
+        let keep = RGBKeepRunning(title: "Finding the room", steps: snap.frames.count * kinds.count + min(snap.frames.count, RGBProcess.openingPictures) + 4)
         Task {
             let r = await Task.detached(priority: .userInitiated) { () -> RGBScanResult in
-                RGBProcess.run(snap, kinds: RGBDepthKind.allCases, progress: { msg in
-                    Task { @MainActor in if self.showing == me { self.processing = msg } }
+                RGBProcess.run(snap, kinds: kinds, progress: { msg in
+                    Task { @MainActor in
+                        keep.step(msg)
+                        if self.showing == me { self.processing = msg }
+                    }
                 }, partial: { r in
                     Task { @MainActor in if self.showing == me { self.result = r } }
                 })
@@ -1533,6 +1540,7 @@ final class LocalRGBScanCapture {
             if let dir, let data = try? JSONEncoder().encode(r) {
                 try? data.write(to: dir.appendingPathComponent("result.json"), options: .atomic)
             }
+            keep.end(success: true)
             if showing == me { resultDir = dir }
             guard showing == me else { return }
             processing = nil
