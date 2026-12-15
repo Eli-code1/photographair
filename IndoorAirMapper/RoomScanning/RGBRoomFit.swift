@@ -552,7 +552,7 @@ enum RGBRoomFit {
         // From the iPhone's own points, walls are taken up to 1.9 m at most: higher up the points get sparse and
         // stray, and they widened the room by up to 2 m2 on Eli's scans once the ceiling read right.
         var top = ceiling.map { $0 - 0.15 } ?? fz + 2.3
-        if st.byPosition { top = min(top, fz + 1.9) }
+        if st.byPosition && !experiment.contains("nocap") { top = min(top, fz + 1.9) }
         var P: [SIMD3<Double>] = [], N: [SIMD3<Double>] = [], G: [Bool] = []
         for s in src { P += s.P; N += s.N; G += s.g }
         var vertIdx: [Int] = []
