@@ -16,7 +16,8 @@ enum RGBRoomFit {
     /// narrower than it). Set from outside only by the test harness, to measure other widths on the practice homes.
     nonisolated(unsafe) static var narrowCut = 1.0
     /// Experimental parts of the fit, switched on by name from the test harness only (empty in the app):
-    /// "dir" room direction from points whose surfaces face along each axis; "lines" more possible wall lines;
+    /// "dir" room direction from points whose surfaces face along each axis; "dirlines" room direction from separate
+    /// straight lines on both axes (directionByLines); "lines" more possible wall lines;
     /// "cut" the room chosen by one balanced decision over the grid's cells (cutInside).
     nonisolated(unsafe) static var experiment: Set<String> = []
     /// cutInside's weights: unseen area kept inside (per m2), any wall drawn (per m), a wall drawn where no points
@@ -387,6 +388,50 @@ enum RGBRoomFit {
         return best.t
     }
 
+    /// The room's direction from separate straight lines of wall points on both axes (the "dirlines" switch, off in
+    /// the app). At each angle, each axis finds lines at least 0.5 m apart, and each line counts the metres along it
+    /// that hold 2 or more points (in 25 cm cells, within 5 cm of it), up to 4 m, so one dense surface counts no more
+    /// than its length. A line counts from 0.8 m. The score needs both axes (the square root of their product).
+    /// `baseline` is kept when the best angle has fewer than two lines on either axis or isn't 15% better than it.
+    static func directionByLines(_ xy: [SIMD2<Double>], baseline: Double) -> Double {
+        guard xy.count >= 60 else { return baseline }
+        func axis(_ across: [Double], _ along: [Double]) -> (score: Double, lines: Int) {
+            let lo = across.min()!, step = 0.05
+            let n = Int(((across.max()! - lo) / step).rounded(.down)) + 1
+            var h = [Int](repeating: 0, count: n)
+            for a in across { h[Int((a - lo) / step)] += 1 }
+            // candidate centres: the middle of each pair of 5 cm bins, strongest first (ties by position)
+            var cand: [(count: Int, at: Double)] = []
+            for i in 0..<(n - 1) { let c = h[i] + h[i + 1]; if c >= 4 { cand.append((c, lo + Double(i + 1) * step)) } }
+            cand.sort { $0.count != $1.count ? $0.count > $1.count : $0.at < $1.at }
+            var taken: [Double] = [], total = 0.0, lines = 0
+            for c in cand where taken.count < 8 {
+                if taken.contains(where: { abs($0 - c.at) < 0.5 }) { continue }
+                taken.append(c.at)
+                var cells: [Int: Int] = [:]
+                for k in across.indices where abs(across[k] - c.at) <= 0.05 { cells[Int((along[k] / 0.25).rounded(.down)), default: 0] += 1 }
+                let spread = Double(cells.values.filter { $0 >= 2 }.count) * 0.25
+                if spread >= 0.8 { total += min(spread, 4); lines += 1 }
+            }
+            return (total, lines)
+        }
+        func support(_ t: Double) -> (score: Double, ok: Bool) {
+            let c = cos(t), s = sin(t)
+            let u = xy.map { c * $0.x + s * $0.y }, v = xy.map { -s * $0.x + c * $0.y }
+            let a = axis(u, v), b = axis(v, u)
+            return ((a.score * b.score).squareRoot(), a.lines >= 2 && b.lines >= 2)
+        }
+        var best = (score: -1.0, t: 0.0, ok: false)
+        var d = 0.0
+        while d < 90.0 {
+            let t = d * .pi / 180, r = support(t)
+            if r.score > best.score { best = (r.score, t, r.ok) }
+            d += 0.5
+        }
+        guard best.ok, best.score >= 1.15 * support(baseline).score else { return baseline }
+        return best.t
+    }
+
     static func wallLines(_ coord: [Double], _ other: [Double], minLen: Double = 0.4, bin: Double = 0.02,
                           minCount: Int = 30) -> [Double] {
         guard coord.count >= 50 else { return [] }
@@ -566,6 +611,7 @@ enum RGBRoomFit {
         var N2: [SIMD2<Double>] = vertIdx.map { let n = SIMD2(N[$0].x, N[$0].y); let l = simd_length(n); return l > 0 ? n / l : n }
         let facing: [Bool] = vertIdx.map { G[$0] && abs(N[$0].z) < 0.3 }
         let theta = st.theta ?? (st.byPosition ? (experiment.contains("dir") ? directionByFacing(xy, N2, facing)
+                                                  : experiment.contains("dirlines") ? directionByLines(xy, baseline: directionByPosition(xy))
                                                                                 : directionByPosition(xy)) : mainDirection(N2))
         let c = cos(theta), s = sin(theta)
         // rotated = rot * p, with rot = [[c, s], [-s, c]] (rows)
