@@ -15,6 +15,18 @@ enum RGBRoomFit {
     /// Parts of the room narrower than this are cut off as stray bulges (and so are recesses and jutting walls
     /// narrower than it). Set from outside only by the test harness, to measure other widths on the practice homes.
     nonisolated(unsafe) static var narrowCut = 1.0
+    /// Experimental parts of the fit, switched on by name from the test harness only (empty in the app):
+    /// "dir" room direction from points whose surfaces face along each axis; "lines" more possible wall lines;
+    /// "cut" the room chosen by one balanced decision over the grid's cells (cutInside).
+    nonisolated(unsafe) static var experiment: Set<String> = []
+    /// cutInside's weights: unseen area kept inside (per m2), any wall drawn (per m), a wall drawn where no points
+    /// line up (per m). Set only by the test harness until chosen on the practice homes.
+    nonisolated(unsafe) static var cutWeights: [Double] = [0.3, 0.1, 1.0]
+    /// Doors and windows located from the pictures alone (RGBOpenings.located), seen from above in the fit's world:
+    /// with "doors" on, clues that can close a wall line (see doorSplit).
+    nonisolated(unsafe) static var openingClues: [(SIMD2<Double>, SIMD2<Double>)] = []
+    /// Test harness only: where to write the fit's grids for a picture of them (nil: nowhere).
+    nonisolated(unsafe) static var dumpPath: String?
     /// Steps in the outline shorter than this are flattened. 20 cm, chosen on the 25 practice homes of
     /// nolidar-test's split (corners 30 cm off against 40 at 30 cm steps, 12 cm steps adding twice the made-up walls)
     /// and checked once on the held-out homes (37 against 41 cm). Set from outside only by the test harness.
@@ -92,7 +104,7 @@ enum RGBRoomFit {
                           theta: Double? = nil, floor: Double? = nil) -> Result {
         let (N0, good) = normals(P)
         let sets = depthSets ?? buildSets(P, frames: frames, N: N0, good: good)
-        if sets.count < 10 { return .fail("too few pictures with points") }
+        if sets.count < (experiment.contains("few") ? 5 : 10) { return .fail("too few pictures with points") }
         var N = N0
         let cams = frames.map(\.position)
         for i in P.indices {
@@ -532,7 +544,7 @@ enum RGBRoomFit {
     // MARK: - the fit
 
     static func fitSets(_ sets: [PointSet], settings st: Settings = Settings(), stats: [PointSet]? = nil) -> Result {
-        if sets.count < 10 { return .fail("too few frames with depth") }
+        if sets.count < (experiment.contains("few") ? 5 : 10) { return .fail("too few frames with depth") }
         let src = stats ?? sets
         var (floorZ, ceiling) = floorAndCeiling(src, floor: st.floor)
         if let f = st.floor { floorZ = f }
@@ -552,7 +564,9 @@ enum RGBRoomFit {
         if vertIdx.count < st.minVert { return .fail("too few wall points", floor: fz, ceiling: ceiling) }
         let xy = vertIdx.map { SIMD2(P[$0].x, P[$0].y) }
         var N2: [SIMD2<Double>] = vertIdx.map { let n = SIMD2(N[$0].x, N[$0].y); let l = simd_length(n); return l > 0 ? n / l : n }
-        let theta = st.theta ?? (st.byPosition ? directionByPosition(xy) : mainDirection(N2))
+        let facing: [Bool] = vertIdx.map { G[$0] && abs(N[$0].z) < 0.3 }
+        let theta = st.theta ?? (st.byPosition ? (experiment.contains("dir") ? directionByFacing(xy, N2, facing)
+                                                                                : directionByPosition(xy)) : mainDirection(N2))
         let c = cos(theta), s = sin(theta)
         // rotated = rot * p, with rot = [[c, s], [-s, c]] (rows)
         let rot = simd_double2x2(rows: [SIMD2(c, s), SIMD2(-s, c)])
@@ -561,10 +575,12 @@ enum RGBRoomFit {
         let cos15 = cos(15 * Double.pi / 180)
         let ax0 = st.byPosition ? [Bool](repeating: true, count: W.count) : N2.map { abs($0.x) > cos15 }
         let ax1 = st.byPosition ? [Bool](repeating: true, count: W.count) : N2.map { abs($0.y) > cos15 }
-        let xl = wallLines(W.indices.filter { ax0[$0] }.map { W[$0].x }, W.indices.filter { ax0[$0] }.map { W[$0].y },
-                           minCount: st.lineCount)
-        let yl = wallLines(W.indices.filter { ax1[$0] }.map { W[$0].y }, W.indices.filter { ax1[$0] }.map { W[$0].x },
-                           minCount: st.lineCount)
+        let more = experiment.contains("lines")
+        let lineMin = more ? max(5, st.lineCount / 2) : st.lineCount, lineLen = more ? 0.3 : 0.4
+        var xl = wallLines(W.indices.filter { ax0[$0] }.map { W[$0].x }, W.indices.filter { ax0[$0] }.map { W[$0].y },
+                           minLen: lineLen, minCount: lineMin)
+        var yl = wallLines(W.indices.filter { ax1[$0] }.map { W[$0].y }, W.indices.filter { ax1[$0] }.map { W[$0].x },
+                           minLen: lineLen, minCount: lineMin)
         if xl.count < 2 || yl.count < 2 { return .fail("fewer than two walls each way", floor: fz, ceiling: ceiling) }
 
         let allxy = P.indices.filter { G[$0] }.map { rot * SIMD2(P[$0].x, P[$0].y) }
@@ -574,7 +590,10 @@ enum RGBRoomFit {
         hi = SIMD2(max(hi.x, xl.max()!), max(hi.y, yl.max()!)) + 0.3
         let nx = Int(ceil((hi.x - lo.x) / cell)), ny = Int(ceil((hi.y - lo.y) / cell))
         guard nx > 0, ny > 0, nx * ny < 4_000_000 else { return .fail("room too large", floor: fz, ceiling: ceiling) }
-        let (free, seenFloor) = carve(sets, floor: fz, top: top, rot: rot, origin: lo, nx: nx, ny: ny)
+        // "rays": a line of sight to any point below the ceiling crosses the room too (picture rails, the top of the
+        // wall, the ceiling's edge), so it carves open floor out to the walls past the furniture.
+        let carveTop = experiment.contains("rays") ? (ceiling.map { $0 - 0.1 } ?? fz + 2.8) : top
+        let (free, seenFloor) = carve(sets, floor: fz, top: carveTop, rot: rot, origin: lo, nx: nx, ny: ny)
         var freemask = Grid(nx, ny)
         for k in freemask.v.indices { freemask.v[k] = free[k] >= Int32(st.freeMin) || seenFloor[k] >= Int32(st.floorMin) }
 
@@ -610,6 +629,14 @@ enum RGBRoomFit {
         var room = dilate(pick, dk)
         for i in room.v.indices { room.v[i] = room.v[i] && closedG.v[i] }
 
+        if experiment.contains("edges") {
+            // Where the open floor seen ends along a straight run, the rays stopped at something: a wall line there
+            // too, even when few points lie on that wall.
+            xl = (xl + edgeLines(room, across: true, origin: lo.x)).sorted()
+            yl = (yl + edgeLines(room, across: false, origin: lo.y)).sorted()
+            xl = xl.reduce(into: [Double]()) { if let l = $0.last, $1 - l < 0.15 { return }; $0.append($1) }
+            yl = yl.reduce(into: [Double]()) { if let l = $0.last, $1 - l < 0.15 { return }; $0.append($1) }
+        }
         let xs = [lo.x] + xl + [hi.x], ys = [lo.y] + yl + [hi.y]
         let cnx = xs.count - 1, cny = ys.count - 1
         func idx(_ x: Double, _ o: Double) -> Int { Int(((x - o) / cell).rounded(.toNearestOrEven)) }
@@ -622,7 +649,15 @@ enum RGBRoomFit {
             return Double(cnt) / Double((a1 - a0) * (b1 - b0))
         }
         var inside = Grid(cnx, cny)
-        for i in 0..<cnx { for j in 0..<cny { inside[i, j] = (blockMean(room, i, j) ?? 0) >= 0.5 } }
+        if experiment.contains("cut") {
+            let free = (0..<cnx).map { i in (0..<cny).map { j in blockMean(closedG, i, j) ?? 0 } }
+            let cams = sets.map { rot * SIMD2($0.cam.x, $0.cam.y) }
+            inside = cutInside(xs: xs, ys: ys, free: free, cams: cams,
+                               xPts: W.indices.filter { ax0[$0] }.map { W[$0] }, yPts: W.indices.filter { ax1[$0] }.map { W[$0] },
+                               edge: experiment.contains("edges") ? (room, lo) : nil)
+        } else {
+            for i in 0..<cnx { for j in 0..<cny { inside[i, j] = (blockMean(room, i, j) ?? 0) >= 0.5 } }
+        }
         for i in 0..<cnx { inside[i, 0] = false; inside[i, cny - 1] = false }
         for j in 0..<cny { inside[0, j] = false; inside[cnx - 1, j] = false }
         let (lab2, n2) = label(inside)
@@ -634,6 +669,11 @@ enum RGBRoomFit {
         let big2 = (1...n2).max { sizes[$0] < sizes[$1] }!
         for k in inside.v.indices { inside.v[k] = lab2[k] == big2 }
         inside = fillHoles(inside)
+        if experiment.contains("doors"), !openingClues.isEmpty {
+            let cams = sets.map { rot * SIMD2($0.cam.x, $0.cam.y) }
+            inside = doorSplit(inside, xs: xs, ys: ys, cams: cams, clues: openingClues.map { (rot * $0.0, rot * $0.1) },
+                               xPts: W.indices.filter { ax0[$0] }.map { W[$0] }, yPts: W.indices.filter { ax1[$0] }.map { W[$0] })
+        }
 
         // cut off parts narrower than narrowCut (1 m)
         var cm = Grid(nx, ny)
@@ -665,6 +705,14 @@ enum RGBRoomFit {
         }
         var area = 0.0
         for i in 0..<cnx { for j in 0..<cny where inside[i, j] { area += (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j]) } }
+        if let path = dumpPath {
+            let d: [String: Any] = ["nx": nx, "ny": ny, "lo": [lo.x, lo.y], "cell": cell, "rot": [[c, s], [-s, c]],
+                                    "free": freemask.v.map { $0 ? 1 : 0 }, "closed": closedG.v.map { $0 ? 1 : 0 },
+                                    "room": room.v.map { $0 ? 1 : 0 }, "xs": xs, "ys": ys, "inside": inside.v.map { $0 ? 1 : 0 },
+                                    "cams": sets.map { let q = rot * SIMD2($0.cam.x, $0.cam.y); return [q.x, q.y] },
+                                    "wall": W.map { [$0.x, $0.y] }]
+            if let data = try? JSONSerialization.data(withJSONObject: d) { try? data.write(to: URL(fileURLWithPath: path)) }
+        }
         var segs = boundaryWalls(inside, xs: xs, ys: ys)
         if let loop = simplifyLoop(orderLoop(segs), minLen: stepMin) {
             segs = loop.indices.map { k in
@@ -691,6 +739,197 @@ enum RGBRoomFit {
         return Result(ok: true, why: nil, floor: fz, ceiling: ceiling, height: ceiling.map { $0 - fz }, theta: theta,
                       rot: [[c, s], [-s, c]], area: area, walls: walls, seenShare: seenShare,
                       closed: seenShare >= 0.8, nFrames: sets.count, xs: xs, ys: ys)
+    }
+
+    /// Like directionByPosition, but each axis's histogram uses only the points whose surface faces along that axis
+    /// (within 25 degrees), so table legs, clutter and the other walls' points don't blur it. Falls back to
+    /// directionByPosition when fewer than 60 points face any way.
+    static func directionByFacing(_ xy: [SIMD2<Double>], _ n: [SIMD2<Double>], _ ok: [Bool]) -> Double {
+        let idx = xy.indices.filter { ok[$0] && simd_length(n[$0]) > 0.5 }
+        if idx.count < 60 { return directionByPosition(xy) }
+        let c25 = cos(25 * Double.pi / 180)
+        var best = (score: -1.0, t: 0.0)
+        var d = 0.0
+        while d < 90.0 {
+            let t = d * .pi / 180, c = cos(t), s = sin(t)
+            var qx = [Double](), qy = [Double]()
+            for k in idx {
+                let p = xy[k], m = simd_normalize(n[k])
+                let mx = c * m.x + s * m.y, my = -s * m.x + c * m.y
+                if abs(mx) > c25 { qx.append(c * p.x + s * p.y) }
+                if abs(my) > c25 { qy.append(-s * p.x + c * p.y) }
+            }
+            var sc = 0.0
+            for q in [qx, qy] where q.count > 1 {
+                let (h, _) = histogram(q, lo: q.min()!, hiExclusive: q.max()! + 0.05, step: 0.05)
+                sc += h.reduce(0) { $0 + $1 * $1 }
+            }
+            if sc > best.score { best = (sc, t) }
+            d += 0.5
+        }
+        return best.t
+    }
+
+    /// The room as the cells of the wall-line grid that one minimum cut puts inside. Each cell pays to be outside
+    /// for the open floor seen in it (and a lot if the camera stood in it), and to be inside for the area nobody
+    /// saw (cutWeights[0] per m2); each piece of line between an inside and an outside cell pays cutWeights[1] per m,
+    /// plus cutWeights[2] per m for the part no wall points line up along (within 8 cm, in 5 cm steps). Outer cells
+    /// stay outside, so a camera standing in one (past the last wall line found) counts for nothing.
+    static func cutInside(xs: [Double], ys: [Double], free: [[Double]], cams: [SIMD2<Double>],
+                          xPts: [SIMD2<Double>], yPts: [SIMD2<Double>], edge: (Grid, SIMD2<Double>)? = nil) -> Grid {
+        let nx = xs.count - 1, ny = ys.count - 1, n = nx * ny
+        let (wEmpty, wAny, wGap) = (cutWeights[0], cutWeights[1], cutWeights[2])
+        let big = 1e6
+        func cover(_ pts: [SIMD2<Double>], along: (SIMD2<Double>) -> Double, across: (SIMD2<Double>) -> Double,
+                   at c: Double, from a: Double, to b: Double) -> Double {
+            var bins = Set<Int>()
+            for p in pts where abs(across(p) - c) < 0.08 {
+                let u = along(p)
+                if u >= a && u <= b { bins.insert(Int(floor(u / 0.05))) }
+            }
+            return min(1, Double(bins.count) * 0.05 / max(b - a, 1e-6))
+        }
+        /// Share of a line piece where the open floor seen ends (within one fine cell either side).
+        func edgeCover(vertical: Bool, at c: Double, from a: Double, to b: Double) -> Double {
+            guard let (g, o) = edge else { return 0 }
+            var hit = 0, all = 0
+            var u = a + cell / 2
+            while u < b {
+                all += 1
+                let k = Int(((c - (vertical ? o.x : o.y)) / cell).rounded()), m = Int(floor((u - (vertical ? o.y : o.x)) / cell))
+                var change = false
+                for d in -1...1 {
+                    let i0 = k + d - 1, i1 = k + d
+                    let inA = vertical ? (i0 >= 0 && i0 < g.nx && m >= 0 && m < g.ny && g[i0, m]) : (i0 >= 0 && i0 < g.ny && m >= 0 && m < g.nx && g[m, i0])
+                    let inB = vertical ? (i1 >= 0 && i1 < g.nx && m >= 0 && m < g.ny && g[i1, m]) : (i1 >= 0 && i1 < g.ny && m >= 0 && m < g.nx && g[m, i1])
+                    if inA != inB { change = true }
+                }
+                if change { hit += 1 }
+                u += cell
+            }
+            return all > 0 ? Double(hit) / Double(all) : 0
+        }
+        var walked = [Bool](repeating: false, count: n)
+        for c in cams {
+            guard let i = xs.firstIndex(where: { $0 > c.x }), let j = ys.firstIndex(where: { $0 > c.y }), i > 0, j > 0,
+                  i - 1 < nx, j - 1 < ny else { continue }
+            walked[(i - 1) * ny + (j - 1)] = true
+        }
+        // source = inside, sink = outside
+        var g = MaxFlow(n + 2)
+        let S = n, T = n + 1
+        for i in 0..<nx { for j in 0..<ny {
+            let k = i * ny + j
+            let area = (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j])
+            let border = i == 0 || j == 0 || i == nx - 1 || j == ny - 1
+            let payOut = walked[k] && !border ? big : area * free[i][j]   // cost if this cell is put outside
+            let payIn = border ? big : area * wEmpty * (1 - free[i][j])   // cost if put inside
+            g.add(S, k, payOut)
+            g.add(k, T, payIn)
+            if i + 1 < nx {  // shared piece of the line x = xs[i + 1]
+                let L = ys[j + 1] - ys[j]
+                let cv = max(cover(xPts, along: { $0.y }, across: { $0.x }, at: xs[i + 1], from: ys[j], to: ys[j + 1]),
+                             edgeCover(vertical: true, at: xs[i + 1], from: ys[j], to: ys[j + 1]))
+                let w = L * (wAny + wGap * (1 - cv))
+                g.add(k, k + ny, w); g.add(k + ny, k, w)
+            }
+            if j + 1 < ny {  // shared piece of the line y = ys[j + 1]
+                let L = xs[i + 1] - xs[i]
+                let cv = max(cover(yPts, along: { $0.x }, across: { $0.y }, at: ys[j + 1], from: xs[i], to: xs[i + 1]),
+                             edgeCover(vertical: false, at: ys[j + 1], from: xs[i], to: xs[i + 1]))
+                let w = L * (wAny + wGap * (1 - cv))
+                g.add(k, k + 1, w); g.add(k + 1, k, w)
+            }
+        } }
+        let side = g.sourceSide(S, T)
+        var out = Grid(nx, ny)
+        for k in 0..<n { out.v[k] = side[k] }
+        return out
+    }
+
+    /// Lines where the region's edge runs straight: across = true gives x positions (edges between columns i and
+    /// i + 1), false y positions. A line needs 50 cm of edge (after a light smoothing) and is the local peak.
+    static func edgeLines(_ g: Grid, across: Bool, origin: Double) -> [Double] {
+        let n = across ? g.nx : g.ny, m = across ? g.ny : g.nx
+        guard n > 2 else { return [] }
+        var cnt = [Double](repeating: 0, count: n - 1)
+        for i in 0..<(n - 1) { for j in 0..<m {
+            let a = across ? g[i, j] : g[j, i], b = across ? g[i + 1, j] : g[j, i + 1]
+            if a != b { cnt[i] += 1 }
+        } }
+        let sm = gaussian1D(cnt, sigma: 1.0)
+        var out: [Double] = []
+        for i in sm.indices where sm[i] * cell >= 0.5 {
+            if (i > 0 && sm[i - 1] > sm[i]) || (i + 1 < sm.count && sm[i + 1] >= sm[i]) { continue }
+            out.append(origin + Double(i + 1) * cell)
+        }
+        return out
+    }
+
+    /// Doors and windows as clues: a piece of wall line between two inside cells is closed when a located opening
+    /// lies along it (within 20 cm, along it within 25 degrees) and the opening plus the wall points along the piece
+    /// cover 60% of it or more, so a wide opening with no wall either side (open plan) stays open. Then the inside
+    /// parts that hold 15% of the camera spots or more stay, with the part holding the most; the rest, reached only
+    /// through a closed opening, go.
+    static func doorSplit(_ g: Grid, xs: [Double], ys: [Double], cams: [SIMD2<Double>], clues: [(SIMD2<Double>, SIMD2<Double>)],
+                          xPts: [SIMD2<Double>], yPts: [SIMD2<Double>]) -> Grid {
+        let nx = g.nx, ny = g.ny
+        func cover(_ pts: [SIMD2<Double>], along: (SIMD2<Double>) -> Double, across: (SIMD2<Double>) -> Double,
+                   at c: Double, from a: Double, to b: Double) -> Set<Int> {
+            var bins = Set<Int>()
+            for p in pts where abs(across(p) - c) < 0.08 { let u = along(p); if u >= a && u <= b { bins.insert(Int(floor(u / 0.05))) } }
+            return bins
+        }
+        func closed(vertical: Bool, at c: Double, from a: Double, to b: Double) -> Bool {
+            var bins = vertical ? cover(xPts, along: { $0.y }, across: { $0.x }, at: c, from: a, to: b)
+                                : cover(yPts, along: { $0.x }, across: { $0.y }, at: c, from: a, to: b)
+            var any = false
+            for (p, q) in clues {
+                let d = q - p, L = simd_length(d)
+                guard L > 0.1 else { continue }
+                let par = vertical ? abs(d.y) / L : abs(d.x) / L
+                guard par > cos(25 * Double.pi / 180) else { continue }
+                let off = vertical ? abs((p.x + q.x) / 2 - c) : abs((p.y + q.y) / 2 - c)
+                guard off < 0.2 else { continue }
+                let u0 = max(a, min(vertical ? p.y : p.x, vertical ? q.y : q.x)), u1 = min(b, max(vertical ? p.y : p.x, vertical ? q.y : q.x))
+                guard u1 - u0 > 0.3 else { continue }
+                any = true
+                var u = u0
+                while u < u1 { bins.insert(Int(floor(u / 0.05))); u += 0.05 }
+            }
+            return any && Double(bins.count) * 0.05 >= 0.6 * (b - a)
+        }
+        // label inside cells with closed pieces as walls
+        var lab = [Int](repeating: 0, count: nx * ny), n = 0
+        for s in 0..<(nx * ny) where g.v[s] && lab[s] == 0 {
+            n += 1; lab[s] = n; var stack = [s]
+            while let k = stack.popLast() {
+                let i = k / ny, j = k % ny
+                var next: [(Int, Bool, Double, Double, Double)] = []  // (cell, vertical line?, at, from, to)
+                if i + 1 < nx { next.append(((i + 1) * ny + j, true, xs[i + 1], ys[j], ys[j + 1])) }
+                if i > 0 { next.append(((i - 1) * ny + j, true, xs[i], ys[j], ys[j + 1])) }
+                if j + 1 < ny { next.append((i * ny + j + 1, false, ys[j + 1], xs[i], xs[i + 1])) }
+                if j > 0 { next.append((i * ny + j - 1, false, ys[j], xs[i], xs[i + 1])) }
+                for (m, v, c, a, b) in next where g.v[m] && lab[m] == 0 && !closed(vertical: v, at: c, from: a, to: b) {
+                    lab[m] = n; stack.append(m)
+                }
+            }
+        }
+        guard n > 1 else { return g }
+        var count = [Int](repeating: 0, count: n + 1)
+        for c in cams {
+            guard let i = xs.firstIndex(where: { $0 > c.x }), let j = ys.firstIndex(where: { $0 > c.y }), i > 0, j > 0,
+                  i - 1 < nx, j - 1 < ny else { continue }
+            count[lab[(i - 1) * ny + (j - 1)]] += 1
+        }
+        let total = max(1, count[1...].reduce(0, +))
+        let best = (1...n).max { count[$0] < count[$1] }!
+        var out = g
+        for k in out.v.indices where out.v[k] {
+            let l = lab[k]
+            out.v[k] = l == best || Double(count[l]) >= 0.15 * Double(total)
+        }
+        return out
     }
 
     static func mainDirection(_ N2: [SIMD2<Double>]) -> Double {
@@ -825,6 +1064,43 @@ enum RGBRoomFit {
             if abs(p.x - q.x) > 1e-6 && abs(p.y - q.y) > 1e-6 { return nil }
         }
         return P
+    }
+}
+/// Maximum flow (Dinic) for the room cut: a few thousand cells at most.
+struct MaxFlow {
+    struct Edge { var to: Int; var cap: Double }
+    var edges: [Edge] = []
+    var adj: [[Int]]
+    init(_ n: Int) { adj = Array(repeating: [], count: n) }
+    mutating func add(_ a: Int, _ b: Int, _ c: Double) {
+        guard c > 0 else { return }
+        adj[a].append(edges.count); edges.append(Edge(to: b, cap: c))
+        adj[b].append(edges.count); edges.append(Edge(to: a, cap: 0))
+    }
+    /// After the maximum flow, the nodes still reachable from s: the source side of a minimum cut.
+    mutating func sourceSide(_ s: Int, _ t: Int) -> [Bool] {
+        let n = adj.count
+        while true {
+            var level = [Int](repeating: -1, count: n); level[s] = 0
+            var q = [s], h = 0
+            while h < q.count { let u = q[h]; h += 1
+                for e in adj[u] where edges[e].cap > 1e-12 && level[edges[e].to] < 0 { level[edges[e].to] = level[u] + 1; q.append(edges[e].to) } }
+            if level[t] < 0 { return level.map { $0 >= 0 } }
+            var it = [Int](repeating: 0, count: n)
+            func push(_ u: Int, _ f: Double) -> Double {
+                if u == t { return f }
+                while it[u] < adj[u].count {
+                    let e = adj[u][it[u]], v = edges[e].to
+                    if edges[e].cap > 1e-12 && level[v] == level[u] + 1 {
+                        let d = push(v, min(f, edges[e].cap))
+                        if d > 0 { edges[e].cap -= d; edges[e ^ 1].cap += d; return d }
+                    }
+                    it[u] += 1
+                }
+                return 0
+            }
+            while true { let f = push(s, .infinity); if f <= 0 { break } }
+        }
     }
 }
 #endif

@@ -200,6 +200,68 @@ enum RGBOpenings {
         }
     }
 
+    /// Doors and windows located from the sightings alone, without any fitted walls: for two sightings of one kind
+    /// in pictures taken 30 cm or more apart, the rays through the box's left sides cross at one jamb and the rays
+    /// through its right sides at the other (seen from above). A pair counts when both crossings lie 0.3 to 8 m in
+    /// front of both cameras, neither side touches the picture's edge, and the opening is 0.6 to 1.4 m wide (doors)
+    /// or 0.4 to 2.5 m (windows). Pairs whose middles lie within 30 cm join; an opening needs pictures taken from
+    /// three different places, 30 cm or more apart (so a repeated box, a second picture from the same spot, or one
+    /// lucky pair never makes one). Boxes of one kind in one
+    /// picture that nearly match (rays within 2 degrees) count once.
+    static func located(_ seen: [Sighting]) -> [(kind: String, a: SIMD2<Double>, b: SIMD2<Double>)] {
+        func xy(_ v: SIMD3<Double>) -> SIMD2<Double> { SIMD2(v.x, v.y) }
+        func cross(_ p: SIMD2<Double>, _ d: SIMD2<Double>, _ q: SIMD2<Double>, _ e: SIMD2<Double>) -> (Double, Double)? {
+            let den = d.x * e.y - d.y * e.x
+            guard abs(den) > 1e-3 else { return nil }
+            let w = q - p
+            return ((w.x * e.y - w.y * e.x) / den, (w.x * d.y - w.y * d.x) / den)
+        }
+        var boxes: [Sighting] = []
+        for s in seen where !boxes.contains(where: { $0.frame == s.frame && $0.kind == s.kind
+            && simd_dot($0.left, s.left) > cos(2 * Double.pi / 180) && simd_dot($0.right, s.right) > cos(2 * Double.pi / 180) }) {
+            boxes.append(s)
+        }
+        var pairs: [(kind: String, a: SIMD2<Double>, b: SIMD2<Double>, from: [SIMD2<Double>])] = []
+        for i in boxes.indices { for j in boxes.indices where j > i {
+            let s = boxes[i], t = boxes[j]
+            guard s.kind == t.kind, s.frame != t.frame, !s.cut[0], !s.cut[1], !t.cut[0], !t.cut[1],
+                  simd_length(xy(s.origin) - xy(t.origin)) >= 0.3 else { continue }
+            var ends: [SIMD2<Double>] = []
+            for (u, v) in [(s.left, t.left), (s.right, t.right)] {
+                let du = xy(u), dv = xy(v)
+                guard simd_length(du) > 0.2, simd_length(dv) > 0.2 else { break }
+                let nu = simd_normalize(du), nv = simd_normalize(dv)
+                guard let (a, b) = cross(xy(s.origin), nu, xy(t.origin), nv), a > 0.3, a < 8, b > 0.3, b < 8 else { break }
+                ends.append(xy(s.origin) + a * nu)
+            }
+            guard ends.count == 2 else { continue }
+            let w = simd_length(ends[1] - ends[0])
+            let ok = s.kind == "door" ? (w >= 0.6 && w <= 1.4) : (w >= 0.4 && w <= 2.5)
+            if ok { pairs.append((s.kind, ends[0], ends[1], [xy(s.origin), xy(t.origin)])) }
+        } }
+        var groups: [[Int]] = []
+        for k in pairs.indices {
+            let m = (pairs[k].a + pairs[k].b) / 2
+            if let g = groups.firstIndex(where: { g in pairs[g[0]].kind == pairs[k].kind
+                && simd_length((pairs[g[0]].a + pairs[g[0]].b) / 2 - m) < 0.3 }) { groups[g].append(k) } else { groups.append([k]) }
+        }
+        func places(_ g: [Int]) -> Int {
+            var spots: [SIMD2<Double>] = []
+            for k in g { for o in pairs[k].from where !spots.contains(where: { simd_length($0 - o) < 0.3 }) { spots.append(o) } }
+            return spots.count
+        }
+        return groups.filter { places($0) >= 3 }.map { g in
+            func med(_ v: [Double]) -> Double { let s = v.sorted(); return s[s.count / 2] }
+            // jambs in a consistent order (a pair's left and right can swap with the viewing side)
+            let ref = pairs[g[0]]
+            let ends = g.map { k -> (SIMD2<Double>, SIMD2<Double>) in
+                let p = pairs[k]
+                return simd_length(p.a - ref.a) + simd_length(p.b - ref.b) <= simd_length(p.a - ref.b) + simd_length(p.b - ref.a) ? (p.a, p.b) : (p.b, p.a)
+            }
+            return (ref.kind, SIMD2(med(ends.map(\.0.x)), med(ends.map(\.0.y))), SIMD2(med(ends.map(\.1.x)), med(ends.map(\.1.y))))
+        }
+    }
+
     /// ARKit's own doors and windows first; the pictures' ones are added where ARKit has none of that kind.
     static func merged(arkit: [RGBFurniture.Opening], pictures: [RGBFurniture.Opening]) -> [RGBFurniture.Opening] {
         var out = arkit
