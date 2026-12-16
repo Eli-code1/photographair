@@ -29,7 +29,8 @@ struct RGBCaptureFile: Codable, Sendable {
     /// Each ARKit point by its identifier over the whole walk: its first, last and mean position and how many
     /// pictures saw it (a test of whether ARKit's later guesses sit closer to the walls than the first).
     var tracks: Tracks?
-    /// Small pictures five times a second with their poses (a test of depth from matching neighbouring pictures).
+    /// Small pictures with their poses: five a second at 640 pixels until 2026-12-15, then three a second at 1024, each
+    /// taken when the iPhone turns slowly (depth from matching neighbouring pictures, and the 3D photo model).
     var denseFrames: [Frame]?
     /// Furniture the live scan named from the pictures (RGBObjects), as it stood when the scan ended.
     var namedObjects: [NamedObject]?

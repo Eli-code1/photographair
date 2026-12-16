@@ -1039,7 +1039,11 @@ final class LocalRGBScanCapture {
     private var lastPointTime: TimeInterval = 0
     private var denseFrames: [RGBCaptureFile.Frame] = []
     private var lastDenseTime: TimeInterval = 0
-    private static let maxDense = 900
+    /// Up to 600 small pictures, three a second: about 3 minutes 20 seconds of scanning.
+    private static let maxDense = 600
+    /// The camera's turn at the last frame, to keep small pictures for moments the iPhone turns slowly (less blur).
+    private var lastPose: simd_float4x4?
+    private var lastPoseTime: TimeInterval = 0
     private var lastSamplePose: simd_float4x4?
     private var lastSampleTime: TimeInterval = 0
     private var sampleInterval: TimeInterval = 0.45
@@ -1172,6 +1176,7 @@ final class LocalRGBScanCapture {
         denseFrames.removeAll(keepingCapacity: true)
         lastPointTime = 0
         lastDenseTime = 0
+        lastPose = nil
         lastSamplePose = nil
         lastSampleTime = 0
         sampleInterval = 0.45
@@ -1179,8 +1184,10 @@ final class LocalRGBScanCapture {
         lastTimestamp = nil
     }
 
-    /// ARKit's points at camera rate, and a small picture five times a second for the depth-from-matching test
-    /// (the 2-second pictures above often share nothing with their neighbours).
+    /// ARKit's points at camera rate, and a small picture three times a second for the depth-from-matching test and
+    /// the 3D photo model (the 2-second pictures above often share nothing with their neighbours). Each small picture
+    /// waits, up to 0.6 seconds, for a frame where the iPhone turns under 30 degrees a second, so fewer are blurred;
+    /// 1024 pixels at quality 0.8 (640 at 0.7 until 2026-12-15, when the 3D photo model looked painted).
     func readPoints() {
         guard isScanning, let frame = session.currentFrame, frame.timestamp != lastPointTime else { return }
         lastPointTime = frame.timestamp
@@ -1198,14 +1205,30 @@ final class LocalRGBScanCapture {
                 if worldPoints[cell] == nil { worldPoints[cell] = (point, newest) }
             }
         }
-        if frame.timestamp - lastDenseTime >= 0.2, denseFrames.count < Self.maxDense {
+        var turnRate = Float.infinity  // radians a second since the last frame
+        if let last = lastPose, frame.timestamp > lastPoseTime {
+            let a = simd_float3x3(SIMD3(last.columns.0.x, last.columns.0.y, last.columns.0.z),
+                                  SIMD3(last.columns.1.x, last.columns.1.y, last.columns.1.z),
+                                  SIMD3(last.columns.2.x, last.columns.2.y, last.columns.2.z))
+            let t = frame.camera.transform
+            let b = simd_float3x3(SIMD3(t.columns.0.x, t.columns.0.y, t.columns.0.z),
+                                  SIMD3(t.columns.1.x, t.columns.1.y, t.columns.1.z),
+                                  SIMD3(t.columns.2.x, t.columns.2.y, t.columns.2.z))
+            let r = a.transpose * b
+            let c = max(-1, min(1, (r.columns.0.x + r.columns.1.y + r.columns.2.z - 1) / 2))
+            turnRate = acos(c) / Float(frame.timestamp - lastPoseTime)
+        }
+        lastPose = frame.camera.transform
+        lastPoseTime = frame.timestamp
+        let sinceSmall = frame.timestamp - lastDenseTime
+        if sinceSmall >= 1.0 / 3, turnRate < 0.52 || sinceSmall >= 0.6, denseFrames.count < Self.maxDense {
             let image = CIImage(cvPixelBuffer: frame.capturedImage)
-            let scale = min(1, 640 / max(image.extent.width, image.extent.height))
+            let scale = min(1, 1024 / max(image.extent.width, image.extent.height))
             let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             let extent = scaled.extent.integral
             if let jpeg = imageContext.jpegRepresentation(
                 of: scaled.clampedToExtent().cropped(to: extent), colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-                options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.7]) {
+                options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.8]) {
                 let k = frame.camera.intrinsics, sc = Float(scale)
                 denseFrames.append(.init(uptimeSeconds: frame.timestamp, jpeg: jpeg, width: Int(extent.width),
                                          height: Int(extent.height),
