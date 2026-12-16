@@ -2,6 +2,7 @@
 import ARKit
 import CoreImage
 import ImageIO
+import IndoorAirMapperCore
 import SceneKit
 import SwiftUI
 import simd
@@ -101,7 +102,7 @@ struct LocalRGBScanPrototypeView: View {
         ZStack(alignment: .top) {
             LiveEdgesView(session: capture.session, coach: capture.coach, live: capture.liveWalls,
                           floorY: capture.liveFloor ?? capture.floorGuess, surfaces: capture.liveSurfaces,
-                          traced: capture.traced, objects: capture.liveObjects, openings: capture.liveOpenings)
+                          edges: capture.liveEdges.lines, objects: capture.liveObjects, openings: capture.liveOpenings)
                 .ignoresSafeArea()
                 .accessibilityLabel("Live camera with the room's edges drawn in")
             VStack(spacing: 10) {
@@ -187,7 +188,8 @@ private struct LiveEdgesView: UIViewRepresentable {
     let live: RGBLiveWalls.Result
     let floorY: Double?
     let surfaces: [RGBCaptureFile.Plane]
-    let traced: TracedLines
+    /// The wall lines to draw (`CameraOnlyLiveEdgePlan`), worked out by the capture.
+    let edges: [CameraOnlyLiveEdgePlan.Line]
     let objects: [RGBObjects.Found]
     /// Doors and windows found so far (fit world), each drawn as a white rectangle round it.
     let openings: [RGBFurniture.Opening]
@@ -265,14 +267,10 @@ private struct LiveEdgesView: UIViewRepresentable {
                 c.root.addChildNode(Self.line(low[k], topPts[k], .white))
             }
         }
-        // The walls traced from the pictures, at the heights they were traced with, and ARKit's own wall surfaces
-        // wherever no traced wall runs along them (LiveEdgePlan). An edge a picture has shown is solid; the other
-        // edge of the same wall is dashed (Codex, 2026-12-13: both were solid when only one had been seen; then
-        // faint at 35 percent, which was hard to see on a light wall).
-        let plan = LiveEdgePlan.lines(live: live.walls.map { ($0.a, $0.b) }, floor: floor, top: top,
-                                      traced: traced.walls, corners: traced.corners,
-                                      tracedFloor: traced.floorZ, tracedTop: traced.ceilingZ)
-        for l in plan {
+        // ARKit's own wall surfaces and the walls traced from the pictures, joined (`CameraOnlyLiveEdgePlan`). An edge
+        // a picture has shown is solid; the other edge of the same wall is dashed (Codex, 2026-12-13: both were solid
+        // when only one had been seen; then faint at 35 percent, which was hard to see on a light wall).
+        for l in edges {
             let a = RGBConvert.arkitPoint(l.a), b = RGBConvert.arkitPoint(l.b)
             if l.seen { Self.pieces(a, b, Self.piece).forEach { c.root.addChildNode(Self.line($0.0, $0.1, .white)) } }
             else { Self.dashes(a, b).forEach { c.root.addChildNode(Self.line($0.0, $0.1, .white)) } }
@@ -308,8 +306,8 @@ private struct LiveEdgesView: UIViewRepresentable {
         let surf = surfaces.map { String(format: "%.1f,%.1f,%.1f,%.1f,%.2f", $0.transformColumnMajor[12],
                                          $0.transformColumnMajor[14], $0.width, $0.height,
                                          $0.transformColumnMajor[13]) }.joined(separator: ";")
-        let tr = traced.walls.map { f2($0.0) + f2($0.1) + ($0.2 ? "t" : "") + ($0.3 ? "f" : "") }.joined(separator: ";") + "/" + traced.corners.map(f2).joined(separator: ";")
-            + String(format: "/%.2f,%.2f", traced.floorZ, traced.ceilingZ)
+        let f3 = { (v: SIMD3<Double>) in String(format: "%.2f,%.2f,%.2f", v.x, v.y, v.z) }
+        let tr = edges.map { f3($0.a) + f3($0.b) + ($0.seen ? "s" : "d") }.joined(separator: ";")
         let obj = objects.map { o in o.corners.map(f2).joined() + String(format: "%.2f,%.2f", o.bottom, o.top) }.joined(separator: ";")
             + "/" + openings.map { o in o.a.map { String(format: "%.2f", $0) }.joined() + o.b.map { String(format: "%.2f", $0) }.joined()
                 + String(format: "%.2f,%.2f", o.bottom, o.top) }.joined(separator: ";")
@@ -1091,6 +1089,10 @@ final class LocalRGBScanCapture {
     private(set) var tracer: RGBEdgeTracer?
     /// What the tracer shows right now (worked out when a picture is added, with ARKit's points).
     private(set) var traced = TracedLines()
+    /// The lines drawn over the camera and the walls doors and windows go on: ARKit's walls and the traced ones
+    /// together (`CameraOnlyLiveEdgePlan`), with a memory so a stretch at a limit doesn't flicker.
+    private(set) var liveEdges = CameraOnlyLiveEdgePlan.Result()
+    private var edgeMemory = CameraOnlyLiveEdgePlan.Memory()
     /// Doors and windows found so far during the scan: ARKit's, and the door and window model's on a picture every
     /// 2 seconds, placed on the walls drawn so far.
     private(set) var liveOpenings: [RGBFurniture.Opening] = []
@@ -1181,6 +1183,8 @@ final class LocalRGBScanCapture {
         seamBusy = false
         tracer = nil
         traced = TracedLines()
+        liveEdges = CameraOnlyLiveEdgePlan.Result()
+        edgeMemory = CameraOnlyLiveEdgePlan.Memory()
         liveOpenings = []
         openingSeen = []
         openingIndex = 0
@@ -1284,6 +1288,7 @@ final class LocalRGBScanCapture {
             let planes = currentPlanes()
             liveSurfaces = planes.filter { $0.kind == "table" || $0.kind == "seat" }
             liveWalls = RGBLiveWalls.find(planes: planes, theta: coach.theta, outline: coach.outline, seams: seamWalls)
+            planEdges()
             placeLiveOpenings(planes)
             liveFloor = RGBConvert.trustedFloor(planes, points: worldPoints.values.map { (SIMD2(Double($0.0.x), Double($0.0.z)), Double($0.0.y)) },
                                                 cameraHeights: frames.map { Double($0.cameraToWorldColumnMajor[13]) }
@@ -1419,10 +1424,19 @@ final class LocalRGBScanCapture {
         }
     }
 
-    /// The doors and windows placed on the walls drawn so far (the traced edges, else ARKit's walls).
+    /// The lines over the camera from ARKit's walls and the traced ones, once either changes.
+    private func planEdges() {
+        guard let floor = coach.floorZ ?? liveFloor ?? floorGuess else { return }
+        liveEdges = CameraOnlyLiveEdgePlan.plan(live: liveWalls.walls.map { ($0.a, $0.b) }, floor: floor,
+                                                top: coach.ceilingZ ?? floor + 2.4, traced: traced.walls,
+                                                corners: traced.corners, tracedFloor: traced.floorZ,
+                                                tracedTop: traced.ceilingZ, memory: &edgeMemory)
+    }
+
+    /// The doors and windows placed on the walls drawn so far, the same walls the lines show (Codex, 2026-12-15:
+    /// placed on the traced walls only, tracing one wall dropped the doors and windows on the others).
     private func placeLiveOpenings(_ planes: [RGBCaptureFile.Plane]) {
-        let segs: [(SIMD2<Double>, SIMD2<Double>)] = traced.walls.isEmpty ? liveWalls.walls.map { ($0.a, $0.b) }
-            : traced.walls.map { ($0.0, $0.1) }
+        let segs = liveEdges.walls
         guard let floor = coach.floorZ ?? liveFloor ?? floorGuess, !segs.isEmpty else { return }
         var fit = RGBRoomFit.Result(ok: true, floor: floor, ceiling: coach.ceilingZ)
         fit.rot = [[1, 0], [0, 1]]
@@ -1487,6 +1501,7 @@ final class LocalRGBScanCapture {
             guard self.isScanning, let (t, lines, objects) = done else { return }
             self.tracer = t
             self.traced = lines
+            self.planEdges()
             self.liveObjects = objects
         }
     }
@@ -1559,23 +1574,36 @@ final class LocalRGBScanCapture {
         // The walls need 10 pictures with points and 150 points on walls (RGBRoomFit's own minimums), so a shorter
         // walk is saved as it is for testing but not fitted.
         guard frames.count >= 10, pointCount >= 150 else {
-            _ = save(snapshot(full: true))
+            let snap = snapshot(full: true)
+            Task { _ = await save(snap) }
             stopCamera()
             notice = "That scan was too short to measure. Walk around more of the room next time."
             return
         }
         // The camera keeps running so the found walls can be shown in the room afterwards.
-        let snap = snapshot(full: true)
-        let dir = save(snap)
+        findRoom(in: snapshot(full: true), savedIn: nil)
+    }
+
+    /// Saves the capture when it is new, finds the room in it and saves the result beside it. It keeps going if
+    /// Eli leaves the app: the system shows the progress, and the models move off the graphics chip once the app is
+    /// in the background. Saving and the models run off the main thread, so the screen never stops (a capture is
+    /// about 160 MB as text since the sharper pictures, which froze Finish Scan while it was written).
+    private func findRoom(in snap: RGBCaptureFile, savedIn existing: URL?) {
         showing += 1
         let me = showing
-        processing = "Finding the room"
+        processing = existing == nil ? "Saving the scan" : "Finding the room"
         result = nil
-        // Keeps going if Eli leaves the app: the system shows the progress, and the models move off the graphics
-        // chip once the app is in the background. About one step per picture per model, plus the doors and windows.
+        // Only the depth models this iPhone has (a reopened scan asked for every model before).
         let kinds = RGBDepthKind.allCases.filter { RGBDepth.available($0) }
-        let keep = RGBKeepRunning(title: "Finding the room", steps: snap.frames.count * kinds.count + min(snap.frames.count, RGBProcess.openingPictures) + 4)
+        let keep = RGBKeepRunning(title: "Finding the room",
+                                  steps: 1 + snap.frames.count * kinds.count + min(snap.frames.count, RGBProcess.openingPictures) + 4)
         Task {
+            var dir = existing
+            if dir == nil {
+                dir = await save(snap)
+                keep.step("Saved")
+                if showing == me { processing = "Finding the room" }
+            }
             let r = await Task.detached(priority: .userInitiated) { () -> RGBScanResult in
                 RGBProcess.run(snap, kinds: kinds, progress: { msg in
                     Task { @MainActor in
@@ -1586,8 +1614,12 @@ final class LocalRGBScanCapture {
                     Task { @MainActor in if self.showing == me { self.result = r } }
                 })
             }.value
-            if let dir, let data = try? JSONEncoder().encode(r) {
-                try? data.write(to: dir.appendingPathComponent("result.json"), options: .atomic)
+            if let dir {
+                await Task.detached(priority: .userInitiated) {
+                    if let data = try? JSONEncoder().encode(r) {
+                        try? data.write(to: dir.appendingPathComponent("result.json"), options: .atomic)
+                    }
+                }.value
             }
             keep.end(success: true)
             if showing == me { resultDir = dir }
@@ -1599,24 +1631,51 @@ final class LocalRGBScanCapture {
 
     // MARK: - files
 
-    private static var root: URL? {
-        try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("LocalRGBPrototype", isDirectory: true)
+    /// Where the camera-only scans are kept: Application Support, which iOS never clears to make room, left out of
+    /// backups so a room's pictures stay on the iPhone. Scans kept in Caches by earlier builds move here once
+    /// (`LocalScanFolderMove`: moved, never deleted, never overwritten).
+    nonisolated private static let root: URL? = {
+        let fm = FileManager.default
+        guard let support = try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        else { return nil }
+        var root = support.appendingPathComponent("LocalRGBPrototype", isDirectory: true)
+        try? fm.createDirectory(at: root.appendingPathComponent("scans", isDirectory: true), withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? root.setResourceValues(values)
+        if let caches = try? fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false) {
+            let old = caches.appendingPathComponent("LocalRGBPrototype/scans", isDirectory: true)
+            _ = LocalScanFolderMove.move(from: old, to: root.appendingPathComponent("scans", isDirectory: true))
+        }
+        return root
+    }()
+
+    /// App-private local storage. Never enters the project store, Photos, or the LabKey queue.
+    private func save(_ snap: RGBCaptureFile) async -> URL? {
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let dir = await Task.detached(priority: .userInitiated) { Self.write(snap, stamp: stamp) }.value
+        if dir == nil { notice = "The scan couldn't be saved on the iPhone, so it's shown once only." }
+        return dir
     }
 
-    /// App-private local cache. Never enters the project store, Photos, or the LabKey queue.
-    private func save(_ snap: RGBCaptureFile) -> URL? {
-        guard let root = Self.root else { return nil }
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+    /// The capture as capture.json in its own folder, and last-capture.json as a second name for the same file
+    /// (a hard link, so the pictures aren't stored twice).
+    nonisolated private static func write(_ snap: RGBCaptureFile, stamp: String) -> URL? {
+        guard let root else { return nil }
+        let fm = FileManager.default
         let dir = root.appendingPathComponent("scans/\(stamp)", isDirectory: true)
         do {
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(snap)
-            try data.write(to: dir.appendingPathComponent("capture.json"), options: [.atomic, .completeFileProtection])
-            try data.write(to: root.appendingPathComponent("last-capture.json"), options: [.atomic, .completeFileProtection])
+            let capture = dir.appendingPathComponent("capture.json")
+            try data.write(to: capture, options: [.atomic, .completeFileProtection])
+            let last = root.appendingPathComponent("last-capture.json")
+            try? fm.removeItem(at: last)
+            if (try? fm.linkItem(at: capture, to: last)) == nil {
+                try? data.write(to: last, options: [.atomic, .completeFileProtection])
+            }
             return dir
         } catch {
-            notice = "The scan couldn't be saved on the iPhone, so it's shown once only."
             return nil
         }
     }
@@ -1656,25 +1715,7 @@ final class LocalRGBScanCapture {
             resultDir = s.url
         } else if let data = try? Data(contentsOf: s.url.appendingPathComponent("capture.json")),
                   let snap = try? JSONDecoder().decode(RGBCaptureFile.self, from: data) {
-            showing += 1
-            let me = showing
-            processing = "Finding the room"
-            Task {
-                let r = await Task.detached(priority: .userInitiated) {
-                    RGBProcess.run(snap, kinds: RGBDepthKind.allCases, progress: { msg in
-                        Task { @MainActor in if self.showing == me { self.processing = msg } }
-                    }, partial: { r in
-                        Task { @MainActor in if self.showing == me { self.result = r } }
-                    })
-                }.value
-                if let d = try? JSONEncoder().encode(r) {
-                    try? d.write(to: s.url.appendingPathComponent("result.json"), options: .atomic)
-                }
-                if showing == me { resultDir = s.url }
-                guard showing == me else { return }
-                processing = nil
-                result = r
-            }
+            findRoom(in: snap, savedIn: s.url)
         }
     }
 

@@ -2,6 +2,7 @@
 import BackgroundTasks
 import CoreML
 import Foundation
+import IndoorAirMapperCore
 import os
 import UIKit
 
@@ -36,39 +37,43 @@ enum RGBAppState {
     }
 }
 
-/// One stretch of work that should finish even if the app leaves the screen.
+/// One stretch of work that should finish even if the app leaves the screen. What it tells iOS's task is decided by
+/// `ContinuedWorkLedger` (tested in the package): an expiry completes the task at once, so iOS suspends the app instead
+/// of ending it, and the work goes on when the app comes back.
 @MainActor final class RGBKeepRunning {
     private var task: AnyObject?
     private var shortTask: UIBackgroundTaskIdentifier = .invalid
-    private var done: Int64 = 0
-    private let total: Int64
+    private var ledger: ContinuedWorkLedger
     private let title: String
-    private var finished = false
 
     /// `steps`: about how many progress messages the work will send (each one moves the bar a step).
     init(title: String, steps: Int) {
         self.title = title
-        total = Int64(max(steps, 1))
+        ledger = ContinuedWorkLedger(steps: steps)
         RGBAppState.watch()
         if #available(iOS 26.0, *), start() { return }
-        shortTask = UIApplication.shared.beginBackgroundTask(withName: title) { [weak self] in self?.end(success: false) }
+        shortTask = UIApplication.shared.beginBackgroundTask(withName: title) { [weak self] in
+            MainActor.assumeIsolated { self?.endShortTask() }
+        }
     }
 
     @available(iOS 26.0, *)
     private func start() -> Bool {
         guard let bundle = Bundle.main.bundleIdentifier else { return false }
         let id = "\(bundle).roomprocessing.\(UUID().uuidString.prefix(8))"
-        let total = total
         let ok = BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { [weak self] t in
             guard let t = t as? BGContinuedProcessingTask else { t.setTaskCompleted(success: false); return }
-            t.progress.totalUnitCount = total
-            t.expirationHandler = { [weak self] in
-                MainActor.assumeIsolated { self?.task = nil }
-            }
             MainActor.assumeIsolated {
-                guard let self, !self.finished else { t.setTaskCompleted(success: true); return }
-                t.progress.completedUnitCount = self.done
+                guard let self else { t.setTaskCompleted(success: false); return }
+                t.expirationHandler = { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self else { t.setTaskCompleted(success: false); return }
+                        self.apply(self.ledger.expire(), to: t)
+                        self.task = nil
+                    }
+                }
                 self.task = t
+                self.apply(self.ledger.attach(), to: t)
             }
         }
         guard ok else { return false }
@@ -78,27 +83,39 @@ enum RGBAppState {
         return true
     }
 
-    /// A progress message from the work: shown under the title and moves the bar one step.
-    func step(_ message: String) {
-        done = min(done + 1, total - 1)
-        if #available(iOS 26.0, *), let t = task as? BGContinuedProcessingTask {
-            t.updateTitle(title, subtitle: message)
-            t.progress.completedUnitCount = done
+    @available(iOS 26.0, *)
+    private func apply(_ actions: [ContinuedWorkLedger.Action], to t: BGContinuedProcessingTask) {
+        for action in actions {
+            switch action {
+            case .progress(let done, let total, let subtitle):
+                t.progress.totalUnitCount = total
+                t.progress.completedUnitCount = done
+                t.updateTitle(title, subtitle: subtitle)
+            case .complete(let success):
+                t.progress.completedUnitCount = t.progress.totalUnitCount
+                t.setTaskCompleted(success: success)
+                task = nil
+            }
         }
     }
 
+    /// A progress message from the work moves the bar one step. The message itself stays in the app: the system's
+    /// notice shows only the step (`ContinuedWorkLedger`).
+    func step(_ message: String) {
+        let actions = ledger.step()
+        if #available(iOS 26.0, *), let t = task as? BGContinuedProcessingTask { apply(actions, to: t) }
+    }
+
     func end(success: Bool) {
-        guard !finished else { return }
-        finished = true
-        if #available(iOS 26.0, *), let t = task as? BGContinuedProcessingTask {
-            t.progress.completedUnitCount = total
-            t.setTaskCompleted(success: success)
-        }
-        task = nil
-        if shortTask != .invalid {
-            UIApplication.shared.endBackgroundTask(shortTask)
-            shortTask = .invalid
-        }
+        let actions = ledger.end(success: success)
+        if #available(iOS 26.0, *), let t = task as? BGContinuedProcessingTask { apply(actions, to: t) }
+        endShortTask()
+    }
+
+    private func endShortTask() {
+        guard shortTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(shortTask)
+        shortTask = .invalid
     }
 }
 #endif
