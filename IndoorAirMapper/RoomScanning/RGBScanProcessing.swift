@@ -830,7 +830,6 @@ enum RGBProcess {
         return RGBRoomFit.buildSets(P, frames: frames, N: N, good: good)
     }
 }
-#endif
 
 // MARK: - walls straight from ARKit's surfaces, for the lines over the camera
 
@@ -956,3 +955,4 @@ enum RGBLiveWalls {
         return Result(walls: walls, corners: corners, theta: theta)
     }
 }
+#endif

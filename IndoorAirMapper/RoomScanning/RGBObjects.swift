@@ -1,4 +1,4 @@
-#if os(iOS) || os(macOS)
+#if DEBUG && (os(iOS) || os(macOS))
 import Foundation
 import simd
 
