@@ -10,6 +10,9 @@ public struct ContinuedWorkLedger: Sendable {
         case complete(success: Bool)
     }
 
+    /// The task names the app may ask for this work (Config/Info.plist): one per run, after the bundle's own name.
+    public static let permittedIdentifier = "$(PRODUCT_BUNDLE_IDENTIFIER).roomprocessing.*"
+
     private let total: Int64
     private var done: Int64 = 0
     private var hasTask = false

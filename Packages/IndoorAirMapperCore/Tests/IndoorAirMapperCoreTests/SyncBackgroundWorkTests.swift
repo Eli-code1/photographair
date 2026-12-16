@@ -294,7 +294,9 @@ final class SyncBackgroundInfoPlistTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: root.appendingPathComponent("Config/Info.plist"))
         let plist = try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        XCTAssertEqual(plist["BGTaskSchedulerPermittedIdentifiers"] as? [String], SyncBackgroundSchedule.permittedIdentifiers)
+        // And the camera-only test's room finding, which keeps going outside the app (`ContinuedWorkLedger`).
+        XCTAssertEqual(plist["BGTaskSchedulerPermittedIdentifiers"] as? [String],
+                       SyncBackgroundSchedule.permittedIdentifiers + [ContinuedWorkLedger.permittedIdentifier])
         let modes = try XCTUnwrap(plist["UIBackgroundModes"] as? [String])
         XCTAssertTrue(modes.contains("processing"))
         XCTAssertTrue(modes.contains("fetch"), "the refresh task")

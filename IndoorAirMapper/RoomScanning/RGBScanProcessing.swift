@@ -16,7 +16,7 @@ struct RGBCaptureFile: Codable, Sendable {
     }
 
     var schemaVersion = 2
-    var coordinateSystem = "ARKit world; right-handed; Y up; metres; tracking estimates, not validated"
+    var coordinateSystem = "ARKit world; right-handed; Y up; metres; ARKit's own estimates, not validated"
     var frameImageOrientation = "native sensor; no EXIF rotation applied"
     var frames: [Frame]
     /// Flat xyz triples.
