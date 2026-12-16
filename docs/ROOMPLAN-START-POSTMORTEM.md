@@ -49,6 +49,7 @@ Written 2026-12-16. Status: fixed in code, NOT yet verified on an iPad. The devi
   - "the recorder left the session's delegate place to RoomPlan" should appear at each Start.
   - A RoomPlan "started" event and a usable room mean the fix worked.
   - A timeout instead says "RoomPlan never ran the camera session (...)" or "RoomPlan ran the camera session but never said it started", which names what is left.
+  - One caveat: the timeout line tells RoomPlan's run from the app's by the name of the configuration's class. RoomPlan used its own subclass on iPadOS 26.5. If it runs the plain class on 27.2.1, its run would read as "only the app's own configuration", so read that line together with the hand-over line and the delegate lines.
 - Optional: build 105 on the same iPad, to tell whether the new iPadOS alone broke it.
 
 ## Why the first investigation missed it
