@@ -59,9 +59,11 @@ Written 2026-12-16. Status: fixed in code, NOT yet verified on an iPad. The devi
 4. The failing build was never compared with the last good one, and the iPadOS update in between was not looked at.
 5. The build 107 recorder couldn't show whether the view was on screen, whether RoomPlan took the session, or which configuration ran at the time limit.
 6. The simulator can't run RoomPlan, and the release gate had no device step for Start Scan on a new iPadOS.
+7. The iPad's own self test (`-deviceSelfTest scan`) logged "roomCaptureStartNotReported" when RoomPlan never confirmed its start, then carried on as if the scan had started. So even the device check could pass with RoomPlan never running. Two more steps had the same gap: the come back's new scan passed on camera frames and normal tracking, and the rescan step went on after RoomPlan's start wait ran out. Both now fail without RoomPlan's start. The first scan step's change is waiting in the working tree and still has to be committed.
 
 ## What prevents the next miss
 - Every outside call that must "take" is read back, and the recorder says what it found. Asked to run is not started.
 - Stand-in scanners have a never-start mode, and tests check what is handed to RoomPlan without waiting for its start.
 - For a field failure, the first steps are: compare with the last good build, check the OS version, read the app's own success records.
 - The release gate gets a device step: Start Scan to RoomPlan's start acknowledgement on the newest iPadOS, before any upload.
+- A self test that can't see the thing it checks fails, never just logs it.

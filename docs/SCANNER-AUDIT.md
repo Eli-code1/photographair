@@ -27,3 +27,17 @@ Found at this checkpoint:
 - The delegate rule's description still said the recorder always wraps RoomPlan's delegate. It now says that holds outside a capture only.
 - The start timeout line tells RoomPlan's run from the app's by the name of the configuration's class, which was measured on iPadOS 26.5 only. That limit is now stated in the postmortem's device check. The configuration comes back as a copy, so it can't be compared by identity.
 - Not changed, for the controller: an unused timing constant in the session status, a few recorder lines that name the wrong reason for a rare exit, and the RoomPlan probe tests, which measure and print but assert nothing and add about 5 seconds to each app test run.
+
+## 2026-12-16, fourth checkpoint
+
+The working copy review now documents 25,747 of 351,866 text lines. The whole scanner is done, the camera-only test included, and so is the app's own folder (the iPad self tests and the iPad drive). The CO2 sensor code is under way. The review is incomplete.
+
+Faults found and fixed at this checkpoint, each with a test that failed first where a test can run:
+- A store build didn't compile. Some camera-only test code (debug builds only) used types that exist only in debug builds. All of it is now behind the debug switch, and the store build compiles again.
+- In the camera-only test, a point seen before the first picture was tied to the first picture. It now has none.
+- A wall length the editor refused also lost the wall's lock. A refusal now leaves the plan exactly as it was.
+- A door on a step that was flattened kept a width of zero on a wall of zero length. It now moves to the nearest wall in the same direction that has room.
+- Picture labels were turned back to the upright picture with an error of one pixel for three of the four turns. They now turn back whole.
+- Three steps of the iPad's own self test went on when RoomPlan never confirmed its start: the first scan's start (that change is still waiting to be committed), the scan after coming back, and the second capture of a rescan. The last two now fail without RoomPlan's start. These run only on an iPad, so they were compile-checked, not run.
+
+Not changed, for the controller: the debug self tests save their projects in the app's real project list (the iPad drive uses a store of its own and refuses a build with a lab key, the self tests do neither); when Bluetooth is off, Open Settings opens the app's own page, which has no Bluetooth switch; and a few test checks that can pass without the thing they check.
