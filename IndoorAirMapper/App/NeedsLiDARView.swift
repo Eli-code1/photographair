@@ -9,7 +9,21 @@ import IndoorAirMapperCore
 struct NeedsLiDARView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(AppRouter.self) private var router
-    @State private var showsDemo = false
+    /// Round 2 of the blind review: remembered, so the next launch opens to the projects (`LiDARGate.showsNeedsLiDAR`).
+    @State private var showsDemo = NeedsLiDARView.demoWasOpened
+
+    /// A UI test's temporary store keeps nothing between launches, so neither does this choice.
+    private static var remembers: Bool {
+        #if DEBUG
+        return !ProcessInfo.processInfo.arguments.contains(HVACCandidateDebugStore.temporaryStoreArgument)
+        #else
+        return true
+        #endif
+    }
+
+    private static var demoWasOpened: Bool {
+        remembers && UserDefaults.standard.bool(forKey: LiDARGate.demoOpenedKey)
+    }
     @State private var isOpening = false
 
     var body: some View {
@@ -22,7 +36,7 @@ struct NeedsLiDARView: View {
 
     private var content: some View {
         VStack(spacing: 16) {
-            Image(systemName: "ipad.landscape")
+            Image(systemName: LiDARGate.symbol(isPhone: UIDevice.current.userInterfaceIdiom == .phone))
                 .font(.system(size: 64))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
@@ -59,7 +73,8 @@ struct NeedsLiDARView: View {
             // Audit GEOM-4: the demo by its fixed id, whatever its name.
             let demo = try await store.loadProject(id: DemoClassroom.projectID)
             router.path = [.project(demo.id)]
-            showsDemo = true
+            if Self.remembers { UserDefaults.standard.set(true, forKey: LiDARGate.demoOpenedKey) }
+            showsDemo = !LiDARGate.showsNeedsLiDAR(.needsLiDAR, demoWasOpened: true)
         } catch {
             AppLog.app.error("Demo project could not be opened: \(error.localizedDescription, privacy: .public)")
         }

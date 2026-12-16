@@ -21,4 +21,18 @@ public enum LiDARGate {
 
     /// Task b100: a device without LiDAR can still see the app's screens, on the demo room.
     public static let demoButton = "Look at the Demo Room"
+
+    /// Where the choice to look at the demo is kept, so the next launch opens to the projects.
+    public static let demoOpenedKey = "lidarGate.demoOpened"
+
+    /// Once the demo was opened on a device without LiDAR, the app opens to the projects (round 2 of the blind review:
+    /// the choice lasted only as long as the screen, so every launch asked again).
+    public static func showsNeedsLiDAR(_ first: FirstScreen, demoWasOpened: Bool) -> Bool {
+        first == .needsLiDAR && !demoWasOpened
+    }
+
+    /// The picture at the top of the needs-LiDAR screen: the kind of device in the person's hand.
+    public static func symbol(isPhone: Bool) -> String {
+        isPhone ? "iphone" : "ipad.landscape"
+    }
 }

@@ -46,4 +46,17 @@ final class LiDARGateTests: XCTestCase {
         XCTAssertEqual(AppMessage.deviceNeedsLiDARDemo.place, .firstScreen)
         XCTAssertEqual(AppMessage.deviceNeedsLiDARDemo.texts, [LiDARGate.demoButton])
     }
+
+    /// Round 2 of the blind review: a person without LiDAR who opened the demo found the needs-LiDAR screen again at
+    /// every launch, since the choice lived only as long as the screen.
+    func testOnceTheDemoWasOpenedTheAppOpensToTheProjects() {
+        XCTAssertFalse(LiDARGate.showsNeedsLiDAR(.needsLiDAR, demoWasOpened: true))
+        XCTAssertTrue(LiDARGate.showsNeedsLiDAR(.needsLiDAR, demoWasOpened: false))
+        XCTAssertFalse(LiDARGate.showsNeedsLiDAR(.projects, demoWasOpened: false))
+    }
+
+    func testThePictureMatchesTheDevice() {
+        XCTAssertEqual(LiDARGate.symbol(isPhone: true), "iphone")
+        XCTAssertEqual(LiDARGate.symbol(isPhone: false), "ipad.landscape")
+    }
 }
