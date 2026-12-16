@@ -319,9 +319,11 @@ enum SamplerModelFactory {
             positions += [SIMD3(outer.x, 0, outer.y), SIMD3(inner.x, 0, inner.y)]
             normals += [SIMD3(0, 1, 0), SIMD3(0, 1, 0)]
         }
+        // The line review of 2026-12-16: wound counter-clockwise seen from above, so the ring faces up as its normals
+        // do. It was wound the other way, and an unlit material culls back faces, so from above it wasn't drawn.
         for index in 0..<UInt32(segments) {
             let next = (index + 1) % UInt32(segments)
-            indices += [index * 2, next * 2, next * 2 + 1, index * 2, next * 2 + 1, index * 2 + 1]
+            indices += [index * 2, next * 2 + 1, next * 2, index * 2, index * 2 + 1, next * 2 + 1]
         }
         return mesh(positions: positions, normals: normals, indices: indices, name: "flatRing")
     }
