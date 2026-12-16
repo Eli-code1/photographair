@@ -9,6 +9,19 @@ final class ScanReplayTests: XCTestCase {
         XCTAssertEqual(gate.poll(elapsed: .seconds(11), scannerStarted: true, freshFrame: true, cancelled: false), .timeoutWithFrames)
     }
 
+    func testCallbackTimeDecidesWhenPollStraddlesDeadline() {
+        for ms in [9990, 10000, 10001, 10019] {
+            var gate = ScanStartup()
+            XCTAssertEqual(gate.poll(elapsed: .milliseconds(9970), acknowledgedAfter: nil,
+                                     freshFrame: true, cancelled: false), .waiting)
+            XCTAssertEqual(gate.poll(elapsed: .milliseconds(10020), acknowledgedAfter: .milliseconds(ms),
+                                     freshFrame: true, cancelled: false), ms <= 10000 ? .started : .timeoutWithFrames)
+        }
+        var gate = ScanStartup()
+        XCTAssertEqual(gate.poll(elapsed: .seconds(11), acknowledgedAfter: .seconds(9),
+                                 freshFrame: false, cancelled: true), .cancelled)
+    }
+
     func testLateCallbackCannotWinWhenAPollWasSkipped() {
         var gate = ScanStartup()
         XCTAssertEqual(gate.poll(elapsed: .milliseconds(9980), scannerStarted: false, freshFrame: true, cancelled: false), .waiting)

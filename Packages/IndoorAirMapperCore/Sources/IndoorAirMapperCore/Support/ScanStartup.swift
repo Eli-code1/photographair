@@ -13,10 +13,17 @@ public struct ScanStartup: Sendable {
 
     @discardableResult
     public mutating func poll(elapsed: Duration, scannerStarted: Bool, freshFrame: Bool, cancelled: Bool) -> Decision {
+        poll(elapsed: elapsed, acknowledgedAfter: scannerStarted ? elapsed : nil,
+             freshFrame: freshFrame, cancelled: cancelled)
+    }
+
+    /// Use the first callback time when available. Polling can resume after the deadline.
+    @discardableResult
+    public mutating func poll(elapsed: Duration, acknowledgedAfter: Duration?, freshFrame: Bool, cancelled: Bool) -> Decision {
         guard decision == .waiting else { return decision }
         sawFrame = sawFrame || freshFrame
         if cancelled { decision = .cancelled }
-        else if scannerStarted && elapsed <= Self.timeout { decision = .started }
+        else if let acknowledgedAfter, (.zero...Self.timeout).contains(acknowledgedAfter) { decision = .started }
         else if elapsed >= Self.timeout { decision = sawFrame ? .timeoutWithFrames : .timeoutWithoutFrames }
         return decision
     }

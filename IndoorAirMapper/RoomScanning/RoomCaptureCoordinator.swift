@@ -20,7 +20,9 @@ enum RoomCaptureEvent: Sendable {
 /// to the main actor. It holds only a stream continuation and a locked flag, both safe from any thread.
 final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptureSessionDelegate, NSCoding, Sendable {
     private let continuation: AsyncStream<RoomCaptureEvent>.Continuation
-    // The delegate can receive a room update independently of the start callback.
+    private let firstStart = OSAllocatedUnfairLock(initialState: Optional<ContinuousClock.Instant>.none)
+    var firstStartTime: ContinuousClock.Instant? { firstStart.withLock { $0 } }
+    // Room updates are independent of the start signal.
     private let receivedRoom = OSAllocatedUnfairLock(initialState: false)
     var receivedRoomUpdate: Bool { receivedRoom.withLock { $0 } }
     private let isCancelled = OSAllocatedUnfairLock(initialState: false)
@@ -50,6 +52,8 @@ final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate, RoomCaptu
 
     func captureSession(_ session: RoomCaptureSession, didStartWith configuration: RoomCaptureSession.Configuration) {
         guard !isCancelled.withLock({ $0 }) else { return }
+        // Record receipt here. The main actor may resume after the startup deadline.
+        firstStart.withLock { if $0 == nil { $0 = .now } }
         LiveRoomOpenings.reset()
         continuation.yield(.started)
     }

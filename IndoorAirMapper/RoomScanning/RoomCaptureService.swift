@@ -23,6 +23,7 @@ final class RoomCaptureService: RoomCapturing {
     private var appObservers: [any NSObjectProtocol] = []
     private var rawData: CapturedRoomData?
     private(set) var hasStarted = false
+    var firstStartTime: ContinuousClock.Instant? { coordinator.firstStartTime }
     /// Blind round 3: read back at Start (`RoomPlanStartCheck`), since the receiver was given to the session when the
     /// view was still 0 by 0, and RoomPlan declares that session as possibly missing.
     private weak var sessionWhenMade: RoomCaptureSession?

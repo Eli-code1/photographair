@@ -380,6 +380,7 @@ final class ScanFlowModel {
         // From here on the session belongs to the new capture, not to the scan before it.
         producedScanThatWasNotAccepted = false
         locationAttemptID = RoomLocationRecorder.shared.beginScan()
+        let requestedAt = ContinuousClock.now
         captureService.startCapture()
         collector = ScanAlignmentSampleCollector()
         captureCoverage = ScanCoverage(wallSampleCount: 0, wallDirectionCount: 0, floorSampleCount: 0)
@@ -402,7 +403,7 @@ final class ScanFlowModel {
         phase = .capturing
 
         captureTask = Task { [weak self] in
-            await self?.runCapture(of: captureService) ?? false
+            await self?.runCapture(of: captureService, requestedAt: requestedAt) ?? false
         }
         resultTask = Self.deliverResult(of: captureService, save: { [weak self] result in
             await self?.save(result)
@@ -486,8 +487,7 @@ final class ScanFlowModel {
     /// only once the capture has room data (task 64): a capture that fails before, for example
     /// one that never leaves "relocalizing", leaves the room as it was. `save` removes it for a
     /// capture that delivered a result without that moment.
-    private func runCapture(of service: any RoomCapturing) async -> Bool {
-        let start = ContinuousClock.now
+    private func runCapture(of service: any RoomCapturing, requestedAt start: ContinuousClock.Instant) async -> Bool {
         let requestTime = ProcessInfo.processInfo.systemUptime
         var startup = ScanStartup()
         while startup.decision == .waiting {
@@ -498,8 +498,15 @@ final class ScanFlowModel {
                 if sample.cancelled, phase == .capturing { replayRequestsCancel = true }
             }
             #endif
-            startup.poll(elapsed: start.duration(to: .now), scannerStarted: service.hasStarted,
-                         freshFrame: fresh, cancelled: Task.isCancelled || (phase != .capturing && phase != .processing))
+            let elapsed = start.duration(to: .now)
+            let acknowledgedAfter: Duration?
+            if let real = service as? RoomCaptureService {
+                acknowledgedAfter = real.firstStartTime.map { start.duration(to: $0) }
+            } else {
+                acknowledgedAfter = service.hasStarted ? elapsed : nil
+            }
+            startup.poll(elapsed: elapsed, acknowledgedAfter: acknowledgedAfter, freshFrame: fresh,
+                         cancelled: Task.isCancelled || (phase != .capturing && phase != .processing))
             if startup.decision == .waiting { try? await Task.sleep(for: .milliseconds(50)) }
         }
         guard startup.decision != .cancelled else { return false }
