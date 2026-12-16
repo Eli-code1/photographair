@@ -1,0 +1,13 @@
+AccessibilityUITests
+AnnotateUITests
+DesignEProjectsUITests
+HVACCandidateUITests
+OpeningStateUITests
+PlacementSuggestionUITests
+RelaunchUITests
+ReviewPlacementControlSizeUITests
+ReviewViewModeSwitchUITests
+SamplerModelUITests
+ScanAsNewRoomUITests
+ScanDoneVentsUITests
+ScanFirstAndMarkedVentsUITests

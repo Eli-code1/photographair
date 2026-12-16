@@ -184,7 +184,7 @@ no Sync now: the iPad sends on its own.
 
 | Part | What it does |
 |---|---|
-| The status line | "Everything sent", "12 pictures wait for your check" (task b114: in place of "Everything sent" while pictures wait for a check in a room that sends, with a clock), "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send, so the iPad will try again." (task 87: the last run ended with a refusal of the lab, a list, a file or the key), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
+| The status line | "Everything sent", "12 pictures wait for your check" (task b114: in place of "Everything sent" while pictures wait for a check in a room that sends, with a clock), "Sending, 42 files left", "Waiting for Wi-Fi", "Waiting for power, 42 files left", "Waiting for a connection, 42 files left", "Waiting for Low Data Mode to end, 42 files left", "42 files left, trying again soon", "The lab didn't take the last send, so the iPad will try again." (task 87: the last run ended with a refusal of the lab, a list or a file), "LabKey connection is temporarily unavailable." (task 150: LabKey refused the key itself, rejected or revoked: any 401, or a 403 the client gives to the key in a run where nothing was taken; once the lab has taken a file from this iPad, a 403 on files alone is the key's role and shows the line above, while refused rows or a refused token still show this one; `SyncRunReport.keyRefused(stoppedBy:labTookBefore:)`. Rooms, readings and review go on, what waits stays waiting, the usual retry waits apply, and the next run that gets through clears it. The status code stays in the flight recorder, never on the screen), "Paused". In a build without a key: "Sync is not set up in this build", and nothing else in the section. |
 | Under it | "Last sent 27 Oct 2026 at 5:30 PM", or "Nothing sent yet". |
 | Use cellular | off. On, the iPad sends over cellular too. |
 | Send to the lab | the person's answer (above). Off: the status says "Not sending to the lab", the other two switches go away, and the room screen shows no Review pictures card. |
@@ -826,7 +826,9 @@ leave it out. The end of session send of the logs is a run of its own the same w
 account, with the same key and the same build, so every PUT is 403 from the start. If an earlier run's PUTs counted, the
 app would mark every file done that never reached the lab. With this run only, nothing is taken, every file is set aside,
 nothing is marked, and the run ends as "the key was not accepted" (`SyncRunPutsTests`, the worst case end to end, and
-`LabKeyClientTests`, the bad case). The submission endpoint needs to acknowledge a conditional duplicate with 412 when the account cannot verify the exact path.
+`LabKeyClientTests`, the bad case). Only the status line looks at earlier runs: on an iPad that sent a file before, that
+bad case shows "The lab didn't take the last send" when only files are left, since a key that may add but not replace
+looks the same then. The submission endpoint needs to acknowledge a conditional duplicate with 412 when the account cannot verify the exact path.
 
 What the other reads do under Submitter (not tried yet, see the check below):
 

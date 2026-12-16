@@ -1,0 +1,12 @@
+CalmScreensUITests
+ConsentUITests
+ExportUITests
+HVACCandidatePictureUITests
+ObjectIconUITests
+PictureCheckSelfTestUITests
+ReviewCO2SensorMarkerUITests
+ReviewPlacementUITests
+ReviewSuggestionUITests
+RoomFindingUITests
+SettingsUITests
+WhatsNewUITests

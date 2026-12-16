@@ -16,9 +16,6 @@ struct ReviewSceneView: View {
     private static let standsName = "standsHolder"
     /// Radians of orbit per point of finger travel.
     private static let orbitSensitivity: Float = 0.008
-    /// Fraction of the camera distance moved per point of two-finger travel, so panning feels the
-    /// same whether zoomed in or out.
-    private static let panSensitivity: Float = 0.0016
 
     var body: some View {
         GeometryReader { geometry in
@@ -31,14 +28,18 @@ struct ReviewSceneView: View {
                     onOrbit: { delta in
                         model.orbit(deltaAzimuth: -Float(delta.x) * Self.orbitSensitivity, deltaElevation: Float(delta.y) * Self.orbitSensitivity)
                     },
-                    onPan: { delta in
-                        let scale = model.camera.distance * Self.panSensitivity
-                        model.pan(deltaRight: -Float(delta.x) * scale, deltaUp: Float(delta.y) * scale)
-                    },
+                    // Task 151: the spot under two fingers stays under them: a pinch zooms toward it and a drag moves it with them.
+                    onPan: { delta in model.pan(byPoints: delta) },
                     onPinch: { scale in
                         guard scale > 0 else { return }
                         model.zoom(scale: Float(1 / scale))
                     },
+                    onPinchAt: { scale, point, size in
+                        guard scale > 0 else { return }
+                        model.zoom(scale: Float(1 / scale), at: point, in: size)
+                    },
+                    onTwoFingerBegin: { point, size in model.beginTwoFingerGesture(at: point, in: size) },
+                    onTwoFingerEnd: { model.endTwoFingerGesture() },
                     onTap: { point, size in handleTap(at: point, in: size) },
                     shouldBeginDrag: { point, size in model.beginGhostDrag(at: point, in: size) },
                     onDrag: { point, size in model.dragGhost(to: point, in: size) },

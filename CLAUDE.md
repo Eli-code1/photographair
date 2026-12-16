@@ -23,8 +23,11 @@ For pictures, use "upload to LabKey" in the app and tester instructions. When La
   gives each build a small whole number (`CURRENT_PROJECT_VERSION`). The release notes and the What's new card compare
   these numbers with the `build` of each entry in `IndoorAirMapper/Resources/ReleaseNotes.json`, so a build number
   must be a whole number in that sequence. Add one notes entry per build (up to three highlights, each with a picture
-  in `Assets.xcassets/WhatsNew`). Only `Scripts/build-photographair.sh` sets the version and the build number (on its
-  command line); project.yml and the Xcode project stay at 0.1.0 (1), so every other build (helpers' compiles, UI tests,
+  in `Assets.xcassets/WhatsNew`). Only `Scripts/build-photographair.sh` sets the version and the build number, and
+  since 2026-12-14 it reads both from the newest notes entry (`Scripts/release-numbers.sh`): a build number is used
+  once and only goes up, a version changes only for a new App Store version and never goes down, and each archive is
+  tagged `v<version>-build-<N>`. Pushing that tag runs Screen tests on GitHub unless our own gate's pass was recorded
+  on the commit first (`Scripts/ci/record-gate-pass.sh`); project.yml and the Xcode project stay at 0.1.0 (1), so every other build (helpers' compiles, UI tests,
   Xcode's own Product > Archive) says 0.1.0 (1). Archive only with the script. The release steps are in the ledger (RELEASE-STEPS.md), kept off GitHub.
 
 ## Before anything goes on the iPad (the owner's rule, 2026-10-19)

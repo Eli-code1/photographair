@@ -10,9 +10,16 @@ extension XCUIElement {
     @MainActor
     func flipSwitch(file: StaticString = #filePath, line: UInt = #line) {
         let before = switchValue
-        let inset = min(50, frame.width / 2)
-        coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: frame.width - inset, dy: 0)).tap()
-        XCTAssertTrue(QuickWait.until(timeout: 3) { self.switchValue != before }, "the switch flipped (still \(before))", file: file, line: line)
+        // On a slow Mac the panel can still be sliding in when the switch first exists, and a tap at where it was
+        // lands beside it (GitHub's free Macs, 2026-12-13). So wait until it stands still, tap, and tap once more
+        // if it didn't flip.
+        _ = QuickWait.untilSteady(self)
+        for _ in 0..<2 {
+            let inset = min(50, frame.width / 2)
+            coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: frame.width - inset, dy: 0)).tap()
+            if QuickWait.until(timeout: 3, { self.switchValue != before }) { return }
+        }
+        XCTFail("the switch flipped (still \(before))", file: file, line: line)
     }
 
     /// "0" or "1": the switch's value, whatever type the system reports it as.

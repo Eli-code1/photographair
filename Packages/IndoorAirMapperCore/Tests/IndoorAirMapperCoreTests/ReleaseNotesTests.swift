@@ -76,20 +76,20 @@ final class ReleaseNotesTests: XCTestCase {
     }
 
     /// Task 139: the store version's entry, 1.0, is written for people who never used a test build. It says what the
-    /// app does, with no build numbers and no talk of what changed. It still carries build 104, so a test copy (which
-    /// says build 1) reports build 105 in its logs (build 104 was its first archive), and an update from build 103 shows its card.
+    /// app does, with no build numbers and no talk of what changed. It carries the build it ships as, so a test copy (which
+    /// says build 1) reports the newest entry's build in its logs (build 106 since 2026-12-01), and an update from build 103 shows its card.
     func testTheStoreVersionEntryIsForPublicUsers() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let notes = try ReleaseNotes(data: Data(contentsOf: root.appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")))
-        let entry = try XCTUnwrap(notes.entry(forBuild: 105), "the store version is build 105")
+        let entry = try XCTUnwrap(notes.entry(forBuild: 106), "the store version is build 106")
         XCTAssertEqual(entry.version, "1.0")
-        XCTAssertEqual(notes.entries.last?.build, 105, "nothing older ships")
-        XCTAssertGreaterThanOrEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: notes.newest?.build) ?? 0, 105)
+        XCTAssertEqual(notes.entries.last?.build, 106, "nothing older ships")
+        XCTAssertGreaterThanOrEqual(CO2GuideVisitMeasures.buildNumber(bundleBuild: "1", newestNotesBuild: notes.newest?.build) ?? 0, 106)
         XCTAssertFalse(entry.highlights.isEmpty, "an update from build 103 shows a card")
-        XCTAssertFalse(notes.highlights(after: 103, upTo: 105).isEmpty)
-        XCTAssertTrue(notes.highlights(after: nil, upTo: 105).isEmpty, "a first install shows no card")
+        XCTAssertFalse(notes.highlights(after: 103, upTo: 106).isEmpty)
+        XCTAssertTrue(notes.highlights(after: nil, upTo: 106).isEmpty, "a first install shows no card")
         let texts = [entry.title] + entry.lines + entry.highlights.flatMap { [$0.title, $0.text] }
         for text in texts {
             XCTAssertNil(text.range(of: #"\bbuild"#, options: [.regularExpression, .caseInsensitive]), text)
@@ -105,6 +105,23 @@ final class ReleaseNotesTests: XCTestCase {
         // M3: the page and the card don't say the same sentence twice.
         let highlightTexts = Set(entry.highlights.map(\.text))
         for line in entry.lines { XCTAssertFalse(highlightTexts.contains(line), line) }
+    }
+
+    /// 2026-12-14: a build number only goes up and a version never goes down (Scripts/release-numbers.sh checks the tags;
+    /// this checks the notes and the history). A version is two or three whole numbers.
+    func testVersionsNeverFallAsBuildsRise() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let shipped = try ReleaseNotes(data: Data(contentsOf: root.appendingPathComponent("IndoorAirMapper/Resources/ReleaseNotes.json")))
+        let history = try JSONDecoder().decode([ReleaseNoteEntry].self,
+                                               from: Data(contentsOf: root.appendingPathComponent("docs/release-history.json")))
+        let all = (shipped.entries + history).map { ($0.build, $0.version) }
+        XCTAssertEqual(Self.versionProblems(all), [])
+        XCTAssertEqual(Self.versionProblems([(103, "0.2.0"), (104, "1.0"), (105, "1.0"), (107, "1.0.1")]), [])
+        XCTAssertEqual(Self.versionProblems([(104, "1.0"), (105, "0.9")]), ["build 105 is version 0.9, lower than 1.0"])
+        XCTAssertEqual(Self.versionProblems([(104, "1.0"), (105, "1.0x")]), ["build 105 has the version 1.0x"])
+        XCTAssertEqual(Self.versionProblems([(104, "1.0"), (104, "1.0")]), ["build 104 is listed twice"])
     }
 
     /// Task 139: the history keeps every build the app no longer carries, newest first, each once.
@@ -287,5 +304,32 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertNil(try entry("2026-04-31").dateComponents)
         XCTAssertNotNil(try entry("2028-02-29").dateComponents)
         XCTAssertNotNil(try entry("2026-11-24").dateComponents)
+    }
+}
+
+extension ReleaseNotesTests {
+    /// What is wrong with a list of builds and their versions, by build: a build listed twice, a version that is not two
+    /// or three whole numbers, or a version lower than an earlier build's. Entries without a version are skipped.
+    static func versionProblems(_ builds: [(build: Int, version: String?)]) -> [String] {
+        var problems: [String] = []
+        var seen = Set<Int>()
+        var highest: (parts: [Int], text: String)?
+        for (build, version) in builds.sorted(by: { $0.build < $1.build }) {
+            if !seen.insert(build).inserted { problems.append("build \(build) is listed twice"); continue }
+            guard let version else { continue }
+            let pieces = version.split(separator: ".", omittingEmptySubsequences: false)
+            let parts = pieces.compactMap { Int($0) }
+            guard (2...3).contains(pieces.count), parts.count == pieces.count,
+                  pieces.allSatisfy({ $0.allSatisfy(\.isNumber) }) else {
+                problems.append("build \(build) has the version \(version)"); continue
+            }
+            let padded = parts + Array(repeating: 0, count: 3 - parts.count)
+            if let highest, padded.lexicographicallyPrecedes(highest.parts) {
+                problems.append("build \(build) is version \(version), lower than \(highest.text)")
+            } else {
+                highest = (padded, version)
+            }
+        }
+        return problems
     }
 }
