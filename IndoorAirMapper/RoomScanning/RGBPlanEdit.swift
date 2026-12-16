@@ -104,20 +104,22 @@ struct RGBPlan: Codable, Equatable, Sendable {
     }
 
     /// Sets wall i's length by moving the wall at its far end (or, when that can't move, the wall at its near end),
-    /// then locks it.
+    /// then locks it. When neither can move, nothing changes (its lock included).
     @discardableResult
     mutating func setLength(_ i: Int, _ L: Double) -> Bool {
         guard L > 0.05 else { return false }
-        locked.remove(i)
+        var base = self
+        base.locked.remove(i)
         let k = 1 - axes[i]
         let (a, b) = ends(i)
         let s: Double = b[k] >= a[k] ? 1 : -1
-        var t = self
-        if t.moveWall(next(i), by: a[k] + s * L - b[k]) {
-            self = t
-        } else if moveWall(prev(i), by: b[k] - s * L - a[k]) {
-        } else { return false }
-        locked.insert(i)
+        var t = base
+        if !t.moveWall(next(i), by: a[k] + s * L - b[k]) {
+            t = base
+            guard t.moveWall(prev(i), by: b[k] - s * L - a[k]) else { return false }
+        }
+        t.locked.insert(i)
+        self = t
         return true
     }
 
@@ -349,6 +351,17 @@ struct RGBPlan: Codable, Equatable, Sendable {
                 for j in 0..<count where axes[j] == ax && length(j) > 1e-6 {
                     let t = min(max(along(j, m), 0), length(j))
                     let q = point(j, t)
+                    let d = ((q - m) * (q - m)).sum()
+                    if d < best.0 { best = (d, j) }
+                }
+                gaps[k].wall = best.1
+            }
+            // A door or window whose wall was squeezed shorter than the smallest it may be (a step dragged flush
+            // leaves its side walls with no length) goes to the nearest wall running the same way that has room.
+            if sameWalls && length(gaps[k].wall) < Self.minPiece {
+                var best = (Double.infinity, gaps[k].wall)
+                for j in 0..<count where axes[j] == ax && length(j) >= Self.minPiece {
+                    let q = point(j, min(max(along(j, m), 0), length(j)))
                     let d = ((q - m) * (q - m)).sum()
                     if d < best.0 { best = (d, j) }
                 }

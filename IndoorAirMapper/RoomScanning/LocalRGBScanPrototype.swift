@@ -1386,20 +1386,11 @@ final class LocalRGBScanCapture {
         status = "\(seconds / 60):\(String(format: "%02d", seconds % 60)) scanned"
     }
 
-    /// Which saved picture each point belongs to: the newest kept picture taken no later than when it was seen.
-    private func pointTags(_ ids: [Int], _ pointIds: [Int]) -> [Int] {
-        pointIds.map { t in
-            var lo = 0, hi = ids.count
-            while lo < hi { let mid = (lo + hi) / 2; if ids[mid] <= t { lo = mid + 1 } else { hi = mid } }
-            return max(0, lo - 1)
-        }
-    }
-
     /// `full`: with every point sighting and the small pictures (for the saved file only; the coach's look every
     /// 1.5 seconds doesn't need them).
     private func snapshot(full: Bool = false) -> RGBCaptureFile {
         let values = Array(worldPoints.values)
-        let tags = pointTags(frameIds, values.map(\.1))
+        let tags = RGBCaptureFile.pointTags(frameIds, values.map(\.1))
         return RGBCaptureFile(frames: frames, worldPointsXYZ: values.flatMap { [$0.0.x, $0.0.y, $0.0.z] },
                               pointFrameIndex: tags,
                               scanSeconds: lastTimestamp.flatMap { l in firstTimestamp.map { l - $0 } },

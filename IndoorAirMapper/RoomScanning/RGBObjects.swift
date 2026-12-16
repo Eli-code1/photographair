@@ -98,10 +98,7 @@ enum RGBObjects {
                 guard c.z > 0.2, c.z < reach else { continue }
                 let px = f.fx * c.x / c.z + f.cx, py = f.fy * c.y / c.z + f.cy
                 guard px >= 0, py >= 0, px < f.w, py < f.h else { continue }
-                // stored label pixel, then back to upright (the inverse of RGBEdgeTracer.picture's turns)
-                var x = px * sw / f.w, y = py * sh / f.h, w = sw
-                for _ in 0..<k { (x, y) = (y, w - 1 - x); w = (w == sw ? sh : sw) }
-                let ux = Int(x), uy = Int(y)
+                let (ux, uy) = RGBObjects.uprightPixel(x: px * sw / f.w, y: py * sh / f.h, savedW: Int(sw), savedH: Int(sh), turns: k)
                 guard ux >= 0, uy >= 0, ux < L.w, uy < L.h else { continue }
                 let v = Int(L.o[uy * L.w + ux])
                 guard v < n else { continue }
@@ -117,6 +114,15 @@ enum RGBObjects {
             let b = Int(row[best])
             return b >= 2 && 2 * b > total ? UInt8(best) : nil
         }
+    }
+
+    /// A spot in the saved picture's label grid (label pixels, not whole) as the upright label pixel it falls on:
+    /// the inverse of RGBEdgeTracer.picture's turns. The spot is taken to its whole pixel first, since the turn
+    /// back (x, y) to (y, w - 1 - x) holds for whole pixels only.
+    static func uprightPixel(x px: Double, y py: Double, savedW: Int, savedH: Int, turns k: Int) -> (Int, Int) {
+        var x = Int(px.rounded(.down)), y = Int(py.rounded(.down)), w = savedW
+        for _ in 0..<k { (x, y) = (y, w - 1 - x); w = (w == savedW ? savedH : savedW) }
+        return (x, y)
     }
 
     /// Boxes from named points (fit world), along the room's direction `theta`, standing on `floorZ`. A box starts

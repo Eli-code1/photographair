@@ -373,9 +373,10 @@ struct RGBEdgeTracer: Sendable {
         walls = merged
     }
 
-    /// The walls to draw: seen in two pictures or more. Ends that come within 40 cm of a crossing wall are taken to
-    /// the corner. World ends (x, y) of each wall's foot, whether a picture showed its top and whether one showed
-    /// its foot, and the corners where two walls meet.
+    /// The walls to draw: a wall whose top showed needs `minSeen` pictures (three unless asked), one whose top never
+    /// showed needs eight. Ends that come within `cornerReach` (1 m) of a crossing wall are taken to the corner.
+    /// World ends (x, y) of each wall's foot, whether a picture showed its top and whether one showed its foot, and
+    /// the corners where two walls meet.
     /// `room`: the walls the points say the room has (fit world ends), when known: a traced wall more than 60 cm
     /// from all of them belongs to another room (seen through a doorway) and is left out.
     /// `points`: ARKit's points (fit world); a wall needs some standing on it under its edge (within 15 cm, from
