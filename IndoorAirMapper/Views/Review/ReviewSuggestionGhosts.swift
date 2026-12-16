@@ -83,17 +83,12 @@ enum ReviewSuggestionGhosts {
         facingRig.addChild(model)
         entity.addChild(ModelEntity(mesh: .generateSphere(radius: intakeRadiusMeters), materials: [RenderStyle.unlit(color, opacity: 0.9)]))
         // A spot on the floor needs a stand: its pole and foot, drawn as for a saved sampler.
-        var groundPoint = intake
-        // The model is turned to the suggested facing (or not at all), so the pole meets its tripod thread.
-        let yaw = suggestion.facingYawRadians.flatMap { $0.isFinite ? $0 : nil } ?? 0
-        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry, facingYawRadians: yaw), pole.lengthMeters > 0 {
+        let (groundPoint, pole) = ground(for: suggestion, samplerType: samplerType, geometry: geometry)
+        if let pole {
             let poleEntity = ReviewStandPole.make()
             ReviewStandPole.update(poleEntity, pole: pole, relativeTo: intake)
             poleEntity.components.set(OpacityComponent(opacity: max(opacity, 0.7)))
             entity.addChild(poleEntity)
-            groundPoint = pole.bottom
-        } else {
-            groundPoint.y -= Float(suggestion.intakeHeightAboveFloorMeters - suggestion.baseHeightAboveFloorMeters)
         }
         let size = isBest ? bestRing : otherRing
         if let ring = SamplerModelFactory.flatRing(innerRadius: size.inner, outerRadius: size.outer) {
@@ -119,6 +114,18 @@ enum ReviewSuggestionGhosts {
         isBest || selected ? .filled(arrowColor) : .outlined(arrowColor)
     }
 
+    /// Where the spot's ring lies: under the stand's foot when the spot needs one, else under the device on its own feet.
+    /// The model is turned to the suggested facing (or not at all), so the pole meets its tripod thread, and its foot
+    /// is then behind the intake.
+    private static func ground(for suggestion: PlacementGuidanceSuggestion, samplerType: String?, geometry: RoomGeometry?) -> (point: SIMD3<Float>, pole: SamplerStandPole?) {
+        let intake = suggestion.intakePosition.simd
+        let yaw = suggestion.facingYawRadians.flatMap { $0.isFinite ? $0 : nil } ?? 0
+        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry, facingYawRadians: yaw), pole.lengthMeters > 0 {
+            return (pole.bottom, pole)
+        }
+        return (intake - SIMD3<Float>(0, Float(suggestion.intakeHeightAboveFloorMeters - suggestion.baseHeightAboveFloorMeters), 0), nil)
+    }
+
     /// In front of the ring, so the ring and the arrow never cover each other.
     private static func arrowStart(halfFootprint: Float, isBest: Bool) -> Float {
         max(halfFootprint + 0.05, (isBest ? bestRing.outer : otherRing.outer) + 0.02)
@@ -129,26 +136,19 @@ enum ReviewSuggestionGhosts {
     static func arrowMiddle(for suggestion: PlacementGuidanceSuggestion, isBest: Bool, selected: Bool, samplerType: String?, geometry: RoomGeometry?) -> SIMD3<Float>? {
         guard let yaw = suggestion.facingYawRadians, yaw.isFinite else { return nil }
         let intake = suggestion.intakePosition.simd
-        let halfFootprint = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerType)).map { max($0.boundingSize.x, $0.boundingSize.z) / 2 } ?? 0.1
-        var groundY = intake.y - Float(suggestion.intakeHeightAboveFloorMeters - suggestion.baseHeightAboveFloorMeters)
-        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry), pole.lengthMeters > 0 {
-            groundY = pole.bottom.y
-        }
+        let halfFootprint = SamplerCatalog.description(for: SamplerCatalog.kind(forSamplerType: samplerType), onTripod: suggestion.needsStand).map { max($0.boundingSize.x, $0.boundingSize.z) / 2 } ?? 0.1
+        let groundY = ground(for: suggestion, samplerType: samplerType, geometry: geometry).point.y
         let local = SamplerFacingArrow.middle(start: arrowStart(halfFootprint: halfFootprint, isBest: isBest), surfaceY: groundY - intake.y, style: arrowStyle(isBest: isBest, selected: selected))
         return intake + simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)).act(local)
     }
 
-    /// UI tests only: eight world points round the middle of a spot's ring band (the ring isn't turned with the facing),
-    /// so a test can read the ring's pixels wherever the device, its arrow and its plate leave it in view.
+    /// UI tests only: eight world points round the middle of a spot's ring band, centered where the ghost draws it (the
+    /// stand's foot, behind the intake), so a test can read the ring's pixels wherever the device, its arrow and its
+    /// plate leave it in view.
     static func ringPoints(for suggestion: PlacementGuidanceSuggestion, isBest: Bool, samplerType: String?, geometry: RoomGeometry?) -> [SIMD3<Float>] {
-        let intake = suggestion.intakePosition.simd
-        var groundY = intake.y - Float(suggestion.intakeHeightAboveFloorMeters - suggestion.baseHeightAboveFloorMeters)
-        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry), pole.lengthMeters > 0 {
-            groundY = pole.bottom.y
-        }
         let size = isBest ? bestRing : otherRing
         let middle = (size.inner + size.outer) / 2
-        let center = SIMD3<Float>(intake.x, groundY + RenderStyle.aboveSurfaceMeters, intake.z)
+        let center = ground(for: suggestion, samplerType: samplerType, geometry: geometry).point + SIMD3<Float>(0, RenderStyle.aboveSurfaceMeters, 0)
         return (0..<8).map { step in
             let angle = Float(step) * .pi / 4
             return center + SIMD3<Float>(cos(angle) * middle, 0, sin(angle) * middle)

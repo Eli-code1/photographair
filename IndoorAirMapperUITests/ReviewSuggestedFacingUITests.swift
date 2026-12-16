@@ -144,10 +144,10 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
     }
 
     /// The line review of 2026-12-16: a suggested spot's ring is drawn as seen from above, not only from under the floor.
-    /// Round the middle of its band, its purple (blue well over green) shows at the points nothing covers. Points under
-    /// the plates and controls are skipped by id, but in the demo room some lie behind the window, the pole or the
-    /// arrows, which are drawn in the scene, so the check asks for two points: a ring wound to face the floor showed at
-    /// none of eight.
+    /// Round the middle of its band, centered where the ghost draws it, its purple (blue well over green) shows at most
+    /// of the points nothing covers. Points under the plates and controls are skipped by id; one may still lie behind
+    /// the window or the device in the scene, so the check asks for half: a ring wound to face the floor showed at none
+    /// of eight.
     func testASuggestedSpotsRingShowsFromAbove() {
         let app = openSuggestions()
         guard let pixels = ScreenPixels(XCUIScreen.main.screenshot()) else { return XCTFail("no pixels") }
@@ -181,7 +181,7 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
         XCTAssertGreaterThanOrEqual(measured, 2, "too few ring points could be measured: \(summary)")
-        XCTAssertGreaterThanOrEqual(shown.count, 2, summary)
+        XCTAssertGreaterThanOrEqual(shown.count * 2, measured, summary)
     }
 
     /// Each floor arrow against the floor around it, from the screenshot's pixels: the arrow's
