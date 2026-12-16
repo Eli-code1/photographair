@@ -358,6 +358,42 @@ class PreviousScanHoldTests: ProjectStoreTestCase {
         XCTAssertEqual(map, Data([2]))
     }
 
+    func testAPutBackThatStopsHalfWayKeepsWhatItRestoredWhenDoneAgain() async throws {
+        // The line review of 2026-12-16: a put back moved the room model and the scan's files back, then stopped before
+        // the vent's picture (the app ended, or a rename failed). The record stays, so the next launch puts back again,
+        // and that one found the picture still aside, took the room's scan files for the failed capture's and deleted
+        // the scan it had restored.
+        let folder = root.appendingPathComponent("putback-halfway", isDirectory: true)
+        let store = ProjectStore(rootDirectory: folder)
+        let room = try await scannedRoom(in: store)
+        _ = try await beginNewScan(room)
+        let maybeFolder = await store.roomDirectoryURL(projectID: room.projectID, roomID: room.roomID)
+        let photos = try XCTUnwrap(maybeFolder).appendingPathComponent(StoreFileNaming.photosFolder, isDirectory: true)
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        // A folder that can't be written to takes no picture, so the put back stops after the scan's files.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: photos.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: photos.path) }
+        do {
+            _ = try await PreviousScanHold.putBack(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(90))
+            XCTFail("expected the put back to stop at the picture")
+        } catch {}
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: photos.path)
+
+        let back = try await PreviousScanHold.putBack(store: store, projectID: room.projectID, roomID: room.roomID, at: now.addingTimeInterval(120))
+
+        XCTAssertNotNil(back)
+        let geometry = try await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
+        XCTAssertEqual(geometry, room.geometry, "the room model the first put back restored")
+        let map = await store.loadArtifact(.worldMap, projectID: room.projectID, roomID: room.roomID)
+        XCTAssertEqual(map, Data([2]))
+        let thumbnail = await store.loadCandidateThumbnail(candidateID: candidateID, projectID: room.projectID, roomID: room.roomID)
+        XCTAssertEqual(thumbnail, Data([9]))
+        let photoURL = await store.fileURL(relativePath: room.photo.relativePath, projectID: room.projectID, roomID: room.roomID)
+        XCTAssertNotNil(photoURL, "the vent's picture is back too")
+        let left = await store.setAsideScanRecord(projectID: room.projectID, roomID: room.roomID)
+        XCTAssertNil(left)
+    }
+
     func testARecordThatCannotBeReadStillGivesTheFilesBack() async throws {
         // Review finding 13: a record that did not decode hid the scan for good.
         for store in stores() {
