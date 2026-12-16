@@ -26,6 +26,11 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_27.1.app
       - name: Release number rules
         run: Scripts/ci/test-release-numbers.sh
+      - name: Replay camera startup and failure cases
+        run: Scripts/ci/scan-replay.sh "$RUNNER_TEMP/scan-replay"
+      - name: Measure virtual rooms against their known layouts
+        if: ${{ !cancelled() }}
+        run: Scripts/ci/virtual-rooms.sh "$RUNNER_TEMP/virtual-rooms"
       - name: Package suite
         if: ${{ !cancelled() }}
         run: swift test --package-path Packages/IndoorAirMapperCore --parallel

@@ -54,4 +54,34 @@ final class RoomPlanStartCheckTests: XCTestCase {
         XCTAssertNil(watch.observe(hasFreshFrame: false, at: 9))
         XCTAssertEqual(watch.observe(hasFreshFrame: true, at: 12), "first camera frame 12.0 s after RoomPlan started")
     }
+
+    // Field, build 107 on iPadOS 27.2.1: the camera session showed no configuration, or only the app's own plain one,
+    // so RoomPlan's run never reached it. The capture session is handed the app's camera session whenever it differs.
+
+    func testTheAppsCameraSessionIsHandedOverOnlyWhenRoomPlanHasAnother() {
+        XCTAssertTrue(RoomPlanStartCheck.mustHandOverTheAppsCameraSession(facts { $0.usesTheAppsCameraSession = false }))
+        XCTAssertFalse(RoomPlanStartCheck.mustHandOverTheAppsCameraSession(facts()))
+    }
+
+    func testTheHandOverIsWrittenDown() {
+        XCTAssertEqual(RoomPlanStartCheck.handOverLine(usesTheAppsCameraSessionAfterwards: true),
+                       "RoomPlan was given the app's camera session before its run")
+        XCTAssertEqual(RoomPlanStartCheck.handOverLine(usesTheAppsCameraSessionAfterwards: false),
+                       "RoomPlan was given the app's camera session before its run, but kept its own")
+    }
+
+    // Whether RoomPlan ever ran the camera session, from the configuration it has: RoomPlan runs its own subclass of
+    // ARWorldTrackingConfiguration (measured on iPadOS 26.5), the app runs the plain class.
+
+    func testTheConfigurationSaysWhoRanTheCameraSession() {
+        XCTAssertEqual(RoomPlanStartCheck.whoRan(configurationType: nil), .nobody)
+        XCTAssertEqual(RoomPlanStartCheck.whoRan(configurationType: "ARWorldTrackingConfiguration"), .theAppOnly)
+        XCTAssertEqual(RoomPlanStartCheck.whoRan(configurationType: "RSWorldTrackingConfiguration"), .roomPlan)
+    }
+
+    func testTheTimeoutLineSaysWhoRanTheCameraSession() {
+        XCTAssertEqual(RoomPlanStartCheck.timeoutLine(whoRan: .nobody), "RoomPlan never ran the camera session (no configuration)")
+        XCTAssertEqual(RoomPlanStartCheck.timeoutLine(whoRan: .theAppOnly), "RoomPlan never ran the camera session (only the app's own configuration)")
+        XCTAssertEqual(RoomPlanStartCheck.timeoutLine(whoRan: .roomPlan), "RoomPlan ran the camera session but never said it started")
+    }
 }

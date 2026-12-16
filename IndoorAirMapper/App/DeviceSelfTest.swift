@@ -336,11 +336,17 @@ final class DeviceSelfTest {
             return timestamp != frameBeforeStart
         }
         guard gotFrame else {
+            model.cancel()
             throw SelfTestFailure("no new ARFrame arrived within 10 seconds of starting the capture")
         }
         emit("arSessionStarted")
-        let captureStarted = await wait(upTo: 5) { model.captureHasStarted }
-        emit(captureStarted ? "roomCaptureStarted" : "roomCaptureStartNotReported")
+        _ = await wait(upTo: 10) { model.captureHasStarted || model.phase != .capturing }
+        guard model.phase == .capturing, model.captureHasStarted else {
+            emit("roomCaptureStartNotReported")
+            model.cancel()
+            throw SelfTestFailure("camera supplied frames but RoomPlan did not confirm startup")
+        }
+        emit("roomCaptureStarted")
         return model
     }
 

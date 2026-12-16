@@ -20,6 +20,10 @@ public enum SessionListening {
         case keep
         case becomeDelegate
         case wrap
+        /// The recorder leaves the place empty.
+        case leave
+        /// The recorder's wrapper goes, and the delegate it passed on to has the place again.
+        case unwrap
     }
 
     public static func action(for delegate: Delegate) -> Action {
@@ -27,6 +31,19 @@ public enum SessionListening {
         case .recorder, .wrapperOfLiveDelegate: return .keep
         case .none, .wrapperOfGoneDelegate: return .becomeDelegate
         case .other: return .wrap
+        }
+    }
+
+    /// Field, build 107 on iPadOS 27.2.1: RoomPlan never started while the recorder held the session's delegate place
+    /// (it took it at launch and wrapped any other delegate ten times a second). While RoomPlan captures, from the start
+    /// of a scan until the capture ends, the place is RoomPlan's alone, as in Apple's own setup: the recorder leaves it,
+    /// and gives back what it wrapped. The app reads the session's state from its frames meanwhile (rule 8).
+    public static func action(for delegate: Delegate, roomPlanCaptures: Bool) -> Action {
+        guard roomPlanCaptures else { return action(for: delegate) }
+        switch delegate {
+        case .none, .other: return .keep
+        case .recorder, .wrapperOfGoneDelegate: return .leave
+        case .wrapperOfLiveDelegate: return .unwrap
         }
     }
 }

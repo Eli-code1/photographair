@@ -25,7 +25,7 @@ enum RGBFurniture {
     /// Kept clear of the walls: nine in ten fitted walls sit within 25 cm of the real one (the 40 test rooms).
     static let margin = 0.25
 
-    static func find(sets: [RGBRoomFit.PointSet], fit: RGBRoomFit.Result, dense: Bool) -> [Box] {
+    static func find(sets: [RGBRoomFit.PointSet], fit: RGBRoomFit.Result, dense: Bool, rawPoints: [SIMD3<Double>] = []) -> [Box] {
         guard fit.ok, let walls = fit.walls, let rot = fit.rot, let floorZ = fit.floor, walls.count >= 3 else { return [] }
         let R = simd_double2x2(rows: [SIMD2(rot[0][0], rot[0][1]), SIMD2(rot[1][0], rot[1][1])])
         let poly = walls.map { SIMD2($0.a[0], $0.a[1]) }
@@ -122,7 +122,46 @@ enum RGBFurniture {
             b.kind = guess(b)
             boxes.append(b)
         }
-        return boxes
+        guard !dense, !rawPoints.isEmpty, boxes.count > 1 else { return boxes }
+        // A missing column of voxels can split one horizontal surface. Require independent
+        // sightings across the gap before joining pieces. Proximity alone is insufficient.
+        return joiningSupportedTops(boxes, points: rawPoints, rotation: R)
+    }
+
+    static func joiningSupportedTops(_ boxes: [Box], points: [SIMD3<Double>], rotation: simd_double2x2) -> [Box] {
+        func bridged(_ a: Box, _ b: Box, swap: Bool) -> Bool {
+            let end = swap ? a.y1 : a.x1, start = swap ? b.y0 : b.x0
+            let gap = start - end
+            guard gap > 0.001, gap <= 0.26, abs(a.top-b.top) <= 0.055 else { return false }
+            let lo = swap ? max(a.x0,b.x0) : max(a.y0,b.y0)
+            let hi = swap ? min(a.x1,b.x1) : min(a.y1,b.y1)
+            let span = swap ? max(a.x1-a.x0,b.x1-b.x0) : max(a.y1-a.y0,b.y1-b.y0)
+            guard hi-lo >= max(0.35,0.75*span) else { return false }
+            var across = Set<Int>(), along = Set<Int>()
+            let top = (a.top+b.top)*0.5
+            let sections = max(1,Int(ceil(gap/0.10)))
+            for p in points where abs(p.z-top) < 0.07 {
+                let q = rotation * SIMD2(p.x,p.y)
+                let x = swap ? q.y : q.x, y = swap ? q.x : q.y
+                guard x > end+0.15*gap, x < start-0.15*gap, y >= lo, y <= hi else { continue }
+                along.insert(Int((y-lo)/0.1))
+                across.insert(Int((x-end)/gap * Double(sections)))
+            }
+            return along.count >= (gap <= 0.06 ? 2 : 3) && across.count == sections
+        }
+        var out: [Box] = []
+        for b in boxes {
+            guard let k = out.firstIndex(where: { a in
+                bridged(a,b,swap:false) || bridged(b,a,swap:false) || bridged(a,b,swap:true) || bridged(b,a,swap:true)
+            }) else { out.append(b); continue }
+            var a = out[k]
+            a.x0 = min(a.x0,b.x0); a.x1 = max(a.x1,b.x1)
+            a.y0 = min(a.y0,b.y0); a.y1 = max(a.y1,b.y1)
+            a.top = max(a.top,b.top); a.cells += b.cells
+            a.kind = guess(a)
+            out[k] = a
+        }
+        return out
     }
 
     // MARK: - ARKit's flat surfaces
@@ -204,6 +243,10 @@ enum RGBFurniture {
                 let L = simd_distance(wa, wb)
                 let s0 = simd_dot(a - wa, e), s1 = simd_dot(b - wa, e)
                 guard max(s0, s1) > 0, min(s0, s1) < L else { return nil }
+                if fit.limitedSweep == true {
+                    let overlap = min(L, max(s0,s1)) - max(0, min(s0,s1))
+                    guard w.seen >= 0.25, overlap >= 0.75 * abs(s1-s0) else { return nil }
+                }
                 return (wa + e * max(0, min(L, s0)), wa + e * max(0, min(L, s1)))
             }.first
             guard let (pa, pb) = onWall, simd_distance(pa, pb) >= 0.4 else { return nil }

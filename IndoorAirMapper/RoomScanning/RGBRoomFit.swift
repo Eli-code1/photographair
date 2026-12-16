@@ -70,6 +70,20 @@ enum RGBRoomFit {
         var area: Double?
         var walls: [Wall]?
         var seenShare: Double?
+        var limitedSweep: Bool?
+        var weakUpperWall: Bool?
+
+        /// A plausible closed polygon can be made from just one side of a room.
+        var coverageWarning: String? {
+            guard ok else { return nil }
+            if limitedSweep == true {
+                return "Only part of the room was in view. Scan again, turning slowly to include every wall."
+            }
+            if weakUpperWall == true || closed == false || walls?.contains(where: { $0.length >= 1 && $0.seen < 0.25 }) == true {
+                return "Some walls have little evidence. Check the outline and scan inside any recesses."
+            }
+            return nil
+        }
         var closed: Bool?
         var nFrames: Int?
         var xs: [Double]?
@@ -122,7 +136,17 @@ enum RGBRoomFit {
         var settings = Settings.sparse
         settings.theta = theta
         settings.floor = floor
-        return fitSets(sets, settings: settings, stats: stats)
+        var result = fitSets(sets, settings: settings, stats: stats)
+        // If all useful camera directions fit in a semicircle, the opposite side may be missing.
+        let bearings = frames.compactMap { frame -> Double? in
+            let f = frame.pose.columns.2
+            return hypot(f.x, f.y) > 0.35 ? atan2(f.y, f.x) : nil
+        }.sorted()
+        if let first = bearings.first, let last = bearings.last {
+            let gaps = zip(bearings, bearings.dropFirst()).map { $1 - $0 }
+            result.limitedSweep = max(gaps.max() ?? 0, first + 2 * .pi - last) >= .pi
+        } else { result.limitedSweep = true }
+        return result
     }
 
     // MARK: - points
@@ -799,24 +823,31 @@ enum RGBRoomFit {
             }
         }
         var walls: [Wall] = []
+        var upperShares: [Double] = []
         for (a, b, axis) in segs {
             let L = abs(b.x - a.x) + abs(b.y - a.y)
-            var cover = Set<Int>()
+            var cover = Set<Int>(), upper = Set<Int>()
             for k in W.indices {
                 if axis == 0, ax0[k], abs(W[k].x - a.x) < 0.10, W[k].y >= min(a.y, b.y), W[k].y <= max(a.y, b.y) {
                     cover.insert(Int(floor(W[k].y / 0.05)))
+                    if P[vertIdx[k]].z > fz + 1.25 { upper.insert(Int(floor(W[k].y / 0.1))) }
                 } else if axis == 1, ax1[k], abs(W[k].y - a.y) < 0.10, W[k].x >= min(a.x, b.x), W[k].x <= max(a.x, b.x) {
                     cover.insert(Int(floor(W[k].x / 0.05)))
+                    if P[vertIdx[k]].z > fz + 1.25 { upper.insert(Int(floor(W[k].x / 0.1))) }
                 }
             }
+            if L >= 1 { upperShares.append(Double(upper.count) * 0.1 / L) }
             let cv = min(L, Double(cover.count) * 0.05)
             walls.append(Wall(a: [a.x, a.y], b: [b.x, b.y], axis: axis, length: L, seen: L > 0 ? cv / L : 0))
         }
         let total = walls.reduce(0) { $0 + $1.length }
         let seenShare = total > 0 ? walls.filter { $0.seen >= 0.5 }.reduce(0) { $0 + $1.length } / total : 0
+        // A cabinet can supply low points along an invented wall. Only compare when
+        // at least two other long walls have substantial evidence above cabinet height.
+        let weakUpper = upperShares.filter { $0 >= 0.5 }.count >= 2 && upperShares.contains { $0 < 0.2 }
         return Result(ok: true, why: nil, floor: fz, ceiling: ceiling, height: ceiling.map { $0 - fz }, theta: theta,
                       rot: [[c, s], [-s, c]], area: area, walls: walls, seenShare: seenShare,
-                      closed: seenShare >= 0.8, nFrames: sets.count, xs: xs, ys: ys)
+                      weakUpperWall: weakUpper, closed: seenShare >= 0.8, nFrames: sets.count, xs: xs, ys: ys)
     }
 
     /// Like directionByPosition, but each axis's histogram uses only the points whose surface faces along that axis

@@ -82,6 +82,14 @@ public enum CameraOnlyLiveEdgePlan {
 
         struct Span { var lo: Double; var hi: Double; var top: Bool; var foot: Bool; var drawn: Bool }
         var spans: [[Span]] = live.map { _ in [] }
+        // Only a real turn is an anchor. The end of an isolated or split wall is not.
+        func connected(_ e: Point, direction: Point) -> Bool {
+            live.contains { a, b in
+                (simd_distance(e, a) < 0.001 || simd_distance(e, b) < 0.001)
+                    && simd_distance(a, b) > 1e-6 && abs(simd_dot(direction, simd_normalize(b - a))) < cos(alongAngle)
+            }
+        }
+        var free: [(origin: Point, direction: Point, spans: [Span])] = []
         // Each traced wall: the live walls it runs along (all of them hide their stretch; the nearest draws it).
         for (ta, tb, topSeen, footSeen) in traced {
             let tl = simd_distance(ta, tb)
@@ -103,17 +111,54 @@ public enum CameraOnlyLiveEdgePlan {
                 if parallel && off <= holdDistance { usedMatches.append(.init(p: lmid, q: tmid, yes: yes, age: 0)) }
                 if yes { along.append((i, off)) }
             }
-            guard let best = along.min(by: { $0.off < $1.off })?.i else {
-                out.lines.append(Line(a: p3(ta, tracedFloor), b: p3(tb, tracedFloor), seen: footSeen))
-                out.lines.append(Line(a: p3(ta, tracedTop), b: p3(tb, tracedTop), seen: topSeen))
-                out.walls.append((ta, tb))
+            guard let nearest = along.min(by: { $0.off < $1.off }) else {
+                // A trace can overlap an earlier one even before ARKit supplies a wall.
+                let group = free.firstIndex { g in
+                    let n = Point(-g.direction.y, g.direction.x)
+                    return abs(simd_dot(ta - g.origin, n)) < 1e-6 && abs(simd_dot(tb - g.origin, n)) < 1e-6
+                } ?? free.count
+                if group == free.count { free.append((ta, td, [])) }
+                let x = simd_dot(ta - free[group].origin, free[group].direction)
+                let y = simd_dot(tb - free[group].origin, free[group].direction)
+                free[group].spans.append(Span(lo: min(x, y), hi: max(x, y), top: topSeen, foot: footSeen, drawn: true))
                 continue
             }
+            // Prefer a connected wall over a duplicate just a few centimetres closer.
+            let best = along.filter { match in
+                guard match.off <= nearest.off + cornerMerge else { return false }
+                let (a, b) = live[match.i], d = simd_normalize(b - a)
+                return connected(a, direction: d) || connected(b, direction: d)
+            }.min(by: { $0.off < $1.off })?.i ?? nearest.i
             for (i, _) in along {
                 let (a, b) = live[i], L = simd_distance(a, b), d = (b - a) / L
                 let s0 = simd_dot(ta - a, d), s1 = simd_dot(tb - a, d)
-                spans[i].append(Span(lo: min(s0, s1), hi: max(s0, s1), top: topSeen, foot: footSeen, drawn: i == best))
+                var lo = min(s0, s1), hi = max(s0, s1)
+                if i == best {
+                    // The far end may be on a different fragment of the same wall.
+                    for match in along {
+                        let (u, v) = live[match.i]
+                        for e in [u, v] where abs(simd_dot(e - a, Point(-d.y, d.x))) < 0.001 {
+                            let x = simd_dot(e - a, d)
+                            let gap = min(abs(x - lo), abs(x - hi))
+                            // Match the short-gap rule, including a trace that ends on a second fragment.
+                            guard gap <= cornerMerge + 1e-9 || (x < lo || x > hi) && gap < shortest else { continue }
+                            guard connected(e, direction: d) else { continue }
+                            if abs(x - lo) < abs(x - hi) { lo = x } else { hi = x }
+                        }
+                    }
+                }
+                spans[i].append(Span(lo: lo, hi: hi, top: topSeen, foot: footSeen, drawn: i == best))
             }
+        }
+        for g in free {
+            let joined = union(g.spans.map { ($0.lo, $0.hi, $0.top, $0.foot) })
+            func point(_ x: Double) -> Point { g.origin + g.direction * x }
+            for (segments, z) in [(joined.foot, tracedFloor), (joined.top, tracedTop)] {
+                for (lo, hi, seen) in segments {
+                    out.lines.append(Line(a: p3(point(lo), z), b: p3(point(hi), z), seen: seen))
+                }
+            }
+            for (lo, hi) in joined.covered { out.walls.append((point(lo), point(hi))) }
         }
 
         // Each live wall: its traced stretches, and the live pieces between them.

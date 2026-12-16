@@ -20,7 +20,8 @@ enum RGBAppState {
     @MainActor static func watch() {
         guard !watching else { return }
         watching = true
-        background.withLock { $0 = UIApplication.shared.applicationState == .background }
+        let isInBackground = UIApplication.shared.applicationState == .background
+        background.withLock { $0 = isInBackground }
         let nc = NotificationCenter.default
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             background.withLock { $0 = true }

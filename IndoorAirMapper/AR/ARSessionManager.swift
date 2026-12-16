@@ -769,6 +769,9 @@ final class ARSessionManager {
         // RoomPlan starts the session itself, right after this call.
         isRunning = true
         isCapturing = true
+        // Field, build 107 on iPadOS 27.2.1: RoomPlan never started while the recorder held the delegate place. From
+        // here until the capture ends the place is RoomPlan's alone (`SessionListening.action(for:roomPlanCaptures:)`).
+        lifeRecorder.listen(to: session, roomPlanCaptures: true)
         handle(.roomBegan)
         AppLog.record("ar", "beginRoom room=\(roomID.uuidString) generation=\(scanGeneration) \(sessionDescription)")
         AppLog.ar.info("AR session now holds the coordinate frame of room \(roomID.uuidString, privacy: .public)")
@@ -1362,7 +1365,7 @@ final class ARSessionManager {
     /// After every run of the session, by the app or by RoomPlan: frames from before say
     /// nothing, and the run moves the world origin, which is no jump of the camera.
     private func sessionWasRun() {
-        lifeRecorder.listen(to: session)
+        lifeRecorder.listen(to: session, roomPlanCaptures: isCapturing)
         lastRunTime = ProcessInfo.processInfo.systemUptime
         freshFramesSeenSinceLastRun = false
         cameraStoppedByItself = false
@@ -1634,8 +1637,8 @@ final class ARSessionManager {
         // reading it every 15 ms on the main thread did nothing but cost.
         let restoringNeedsReading = worldFrameState == .restoring && !isCapturing
         if now >= nextFullReadingTime || restoringNeedsReading {
-            // RoomPlan may have taken the delegate since the last reading (review A, M1).
-            lifeRecorder.listen(to: session)
+            // RoomPlan may have taken the delegate since the last reading (review A, M1). Not during its capture.
+            lifeRecorder.listen(to: session, roomPlanCaptures: isCapturing)
             watchCameraLiveness()
             let status = ARSessionStatus.read(frame: currentFrameWhileRunning)
             apply(status)

@@ -47,6 +47,11 @@ struct ScanFlowView: View {
             Color(.systemBackground).ignoresSafeArea()
             if let model {
                 content(for: model)
+                    #if DEBUG && targetEnvironment(simulator)
+                    .onChange(of: model.replayRequestsCancel) { _, requested in
+                        if requested, model.phase == .capturing { leave(model) }
+                    }
+                    #endif
             } else {
                 ProgressView()
             }

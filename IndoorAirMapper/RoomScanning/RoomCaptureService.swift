@@ -28,6 +28,7 @@ final class RoomCaptureService: RoomCapturing {
     private weak var sessionWhenMade: RoomCaptureSession?
     private let sessionExistedWhenMade: Bool
     private let appSession: ARSession
+    private weak var sessionWhenRun: RoomCaptureSession?
     private var runRequestedAt: TimeInterval?
 
     init(sessionManager: ARSessionManager) {
@@ -53,6 +54,9 @@ final class RoomCaptureService: RoomCapturing {
     }
 
     deinit {
+        // A flow can leave the guidance screen without ever starting or cancelling the stream.
+        eventTask?.cancel()
+        timeoutTask?.cancel()
         AppLog.record("scan", "RoomCaptureService released (its RoomCaptureView goes with it)")
     }
 
@@ -76,12 +80,35 @@ final class RoomCaptureService: RoomCapturing {
         let facts = RoomCaptureStartFacts.read(view: roomCaptureView, session: captureSession, receiver: coordinator,
                                                sessionWhenMade: sessionWhenMade, sessionExistedWhenMade: sessionExistedWhenMade,
                                                appSession: appSession)
+        // Field, build 107 on iPadOS 27.2.1: RoomPlan's run never reached the app's camera session (no configuration,
+        // or only the app's own). The capture session runs the app's camera session, checked, not assumed.
+        if RoomPlanStartCheck.mustHandOverTheAppsCameraSession(facts) {
+            captureSession.arSession = appSession
+            AppLog.record("scan", RoomPlanStartCheck.handOverLine(usesTheAppsCameraSessionAfterwards: captureSession.arSession === appSession))
+        }
         captureSession.delegate = coordinator
         roomCaptureView.delegate = coordinator
+        sessionWhenRun = captureSession
         runRequestedAt = ProcessInfo.processInfo.systemUptime
         captureSession.run(configuration: RoomCaptureSession.Configuration())
         AppLog.record("scan", RoomPlanStartCheck.line(facts))
         AppLog.scan.info("RoomPlan capture requested")
+    }
+
+    // Capture the state before stop() removes the evidence. No image or geometry enters the log.
+    func recordStartTimeout() {
+        let frame = appSession.currentFrame
+        let fresh = frame.map { $0.timestamp > (runRequestedAt ?? .infinity)
+            && ProcessInfo.processInfo.systemUptime - $0.timestamp < 1 } ?? false
+        let session = captureSession
+        let same = session === sessionWhenRun
+        let listening = session?.delegate === coordinator
+        let visible = roomCaptureView.window != nil && !roomCaptureView.bounds.isEmpty
+        AppLog.record("scan", "RoomPlan start timeout freshFrame=\(fresh) roomUpdate=\(coordinator.receivedRoomUpdate) "
+                      + "sameSession=\(same && session != nil) receiver=\(listening) visible=\(visible)")
+        let configuration = appSession.configuration.map { String(describing: type(of: $0)) }
+        AppLog.record("scan", RoomPlanStartCheck.timeoutLine(whoRan: RoomPlanStartCheck.whoRan(configurationType: configuration))
+                      + " configuration=\(configuration ?? "none") usesTheAppsCameraSession=\(session?.arSession === appSession)")
     }
 
     func finishCapture() {
@@ -132,6 +159,7 @@ final class RoomCaptureService: RoomCapturing {
     // MARK: - Events
 
     private func handle(_ event: RoomCaptureEvent) {
+        guard !outcome.isResolved else { return }
         AppLog.record("scan", "RoomPlan event \(String(describing: event).prefix(24)) viewInWindow=\(roomCaptureView.window != nil)")
         switch event {
         case .started:

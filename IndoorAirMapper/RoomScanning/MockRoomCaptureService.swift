@@ -17,6 +17,22 @@ final class MockRoomCaptureService: RoomCapturing {
     private let outcome = RoomCaptureOutcomeBox()
     private var deliveryTask: Task<Void, Never>?
 
+    #if DEBUG && targetEnvironment(simulator)
+    private var replayTask: Task<Void, Never>?
+    private(set) var replaySample: ScanReplay.Sample?
+    private var scenario: ScanReplay?
+
+    init(replay: ScanReplay) {
+        scenario = replay
+        let view = ReplayCameraView()
+        view.backgroundColor = .black
+        view.isAccessibilityElement = true
+        view.accessibilityLabel = "Simulated room capture"
+        view.accessibilityIdentifier = "scan.mockCaptureView"
+        captureView = view
+    }
+    #endif
+
     init() {
         let label = UILabel()
         label.text = "Simulated room capture"
@@ -28,10 +44,31 @@ final class MockRoomCaptureService: RoomCapturing {
     }
 
     func startCapture() {
+        #if DEBUG && targetEnvironment(simulator)
+        if let scenario {
+            let start = ProcessInfo.processInfo.systemUptime
+            replayTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+                    let sample = scenario.sample(elapsed)
+                    self.replaySample = sample
+                    self.hasStarted = sample.started
+                    (self.captureView as? ReplayCameraView)?.sample = sample
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                }
+            }
+            return
+        }
+        #endif
         hasStarted = true
     }
 
     func finishCapture() {
+        guard hasStarted else { return }
+        #if DEBUG && targetEnvironment(simulator)
+        replayTask?.cancel()
+        #endif
         deliveryTask?.cancel()
         deliveryTask = Task { [weak self] in
             try? await Task.sleep(for: Self.processingDelay)
@@ -41,6 +78,9 @@ final class MockRoomCaptureService: RoomCapturing {
     }
 
     func cancelCapture() {
+        #if DEBUG && targetEnvironment(simulator)
+        replayTask?.cancel()
+        #endif
         deliveryTask?.cancel()
         outcome.resolve(.failure(CancellationError()))
     }
@@ -130,3 +170,37 @@ final class MockRoomCaptureService: RoomCapturing {
         try? SpatialTransform(translation: center).rotatedAboutWorldY(radians: radians)
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+@MainActor
+private final class ReplayCameraView: UIView {
+    var sample: ScanReplay.Sample? {
+        didSet {
+            if sample?.started == true { accessibilityValue = "Scanner started" }
+            else if sample?.fresh == true { accessibilityValue = "Frames without scanner" }
+            else { accessibilityValue = "Waiting for pictures" }
+            setNeedsDisplay()
+        }
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext(), bounds.height > 0, bounds.width > 0,
+              let sample, let time = sample.frameMS else { return }
+        context.setFillColor(UIColor(red: 0.06, green: 0.11, blue: 0.18, alpha: 1).cgColor)
+        context.fill(bounds)
+        for line in ScanReplay.scene(frameMS: time, scanning: sample.started, aspect: bounds.width / bounds.height) {
+            let color: UIColor = switch line.kind {
+            case "edge": .systemMint
+            case "opening": .systemOrange
+            case "grid": .darkGray
+            default: .lightGray
+            }
+            context.setStrokeColor(color.cgColor)
+            context.setLineWidth(line.kind == "edge" || line.kind == "opening" ? 4 : 1)
+            context.move(to: CGPoint(x: line.a.x * bounds.width, y: line.a.y * bounds.height))
+            context.addLine(to: CGPoint(x: line.b.x * bounds.width, y: line.b.y * bounds.height))
+            context.strokePath()
+        }
+    }
+}
+#endif

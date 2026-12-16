@@ -419,7 +419,7 @@ struct RGBEdgeTracer: Sendable {
                 && ($0.fromTop ? $0.seen >= minSeen && $0.weight >= 1 : $0.seen >= 8 && $0.weight >= 3)
         }
         // A wall behind a nearer one, from where the iPhone stood (another room's, through a doorway), is left out.
-        var behindFree = strong.filter { w in
+        let behindFree = strong.filter { w in
             let camAcross = w.axis == 0 ? w.camera.y : w.camera.x
             return !strong.contains { v in
                 guard v.axis == w.axis, v.weight >= 0.5 * w.weight, abs(v.offset - w.offset) > 0.25 else { return false }
@@ -435,6 +435,7 @@ struct RGBEdgeTracer: Sendable {
             if let k = ws.firstIndex(where: { $0.axis == w.axis && abs($0.offset - w.offset) < 0.4
                 && min($0.hi, w.hi) - max($0.lo, w.lo) > -0.3 }) {
                 ws[k].lo = min(ws[k].lo, w.lo); ws[k].hi = max(ws[k].hi, w.hi)
+                ws[k].fromTop = ws[k].fromTop || w.fromTop
                 ws[k].fromFoot = ws[k].fromFoot || w.fromFoot
             } else {
                 ws.append(w)

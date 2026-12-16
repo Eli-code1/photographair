@@ -8,7 +8,7 @@ import SwiftUI
 import simd
 
 /// Camera-only room scan, a test build for an iPhone without LiDAR. Local only: it never writes a production
-/// Room, starts sync, or sends anything. Scans stay in the app's own Caches folder.
+/// Room, starts sync, or sends anything. Scans stay in the app's Application Support folder.
 @MainActor
 struct LocalRGBScanPrototypeView: View {
     @State private var capture = LocalRGBScanCapture()
@@ -25,9 +25,9 @@ struct LocalRGBScanPrototypeView: View {
                                            description: Text("The camera scan needs a real iPhone or iPad."))
                 } else if capture.isScanning {
                     scanning
-                } else if let r = capture.result {
+                } else if let r = capture.result, !r.methods.isEmpty {
                     ResultView(result: r, methodName: $methodName, canShowWalls: capture.sessionLive,
-                               showWalls: $showWalls, working: capture.processing,
+                               showWalls: $showWalls, working: capture.processing, notice: capture.notice,
                                keepFixed: { m in capture.keepFixed(m); methodName = "Fixed" },
                                scanAgain: { methodName = nil; capture.start() },
                                done: { methodName = nil; capture.closeResult() })
@@ -47,16 +47,22 @@ struct LocalRGBScanPrototypeView: View {
             }
             .navigationTitle("Camera-Only Scan")
             .navigationBarTitleDisplayMode(.inline)
-            .onDisappear { capture.stopCamera() }
-            // The screen stays on while scanning and finding the room: a locked iPhone pauses the work.
-            .onChange(of: capture.isScanning || capture.processing != nil, initial: true) { _, busy in
-                UIApplication.shared.isIdleTimerDisabled = busy
-            }
             .fullScreenCover(isPresented: $showWalls) {
                 if let r = capture.result, !r.methods.isEmpty {
                     WallsInRoomView(session: capture.session, method: r.methods[r.index(of: methodName)]) { showWalls = false }
                 }
             }
+        }
+        // Attach to the stack. The group's children disappear whenever a scan changes phase.
+        .onDisappear {
+            if !showWalls { capture.stopCamera() }
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = capture.isScanning || capture.processing != nil
+        }
+        .onChange(of: capture.isScanning || capture.processing != nil) { _, busy in
+            UIApplication.shared.isIdleTimerDisabled = busy
         }
     }
 
@@ -86,11 +92,14 @@ struct LocalRGBScanPrototypeView: View {
                             HStack {
                                 Text(s.date, format: .dateTime.month().day().hour().minute())
                                 Spacer()
-                                if let a = s.area {
+                                if capture.isProcessing(s) {
+                                    Text("Processing")
+                                } else if let a = s.area {
                                     Text(String(format: "%.1f m²", a)).foregroundStyle(.secondary).monospacedDigit()
                                 }
                             }
                         }
+                        .disabled(capture.isProcessing(s))
                     }
                 }
             }
@@ -159,7 +168,8 @@ struct LocalRGBScanPrototypeView: View {
         }
         .task {
             while capture.isScanning && !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1.5))
+                do { try await Task.sleep(for: .seconds(1.5)) }
+                catch { return }
                 await capture.coachTick()
             }
         }
@@ -232,10 +242,9 @@ private struct LiveEdgesView: UIViewRepresentable {
         c.root.childNodes.forEach { $0.removeFromParentNode() }
         defer { c.setLines(c.root.childNodes) }
         guard let floor = coach.floorZ ?? floorY else { return }
-        let top = coach.ceilingZ ?? floor + 2.4
         func pt(_ p: SIMD2<Double>, _ z: Double) -> SIMD3<Float> { RGBConvert.arkitPoint(SIMD3(p.x, p.y, z)) }
         // Furniture named from the pictures: a white box round each piece, like the LiDAR scan's.
-        for o in objects {
+        for o in objects where o.corners.count == 4 {
             let tops = o.corners.map { pt($0, o.top) }, lows = o.corners.map { pt($0, o.bottom) }
             for k in 0..<4 {
                 c.root.addChildNode(Self.line(tops[k], tops[(k + 1) % 4], .white))
@@ -279,8 +288,8 @@ private struct LiveEdgesView: UIViewRepresentable {
 
     /// A line's own radius, and the least it may look from afar: about 0.25 percent of the distance, so a line 4 m
     /// away is as wide on screen as one 2 m away (Codex, 2026-12-15: lines across the room were hard to see).
-    static let radius: Float = 0.0045
-    static let widthPerMetre: Float = 0.0022
+    nonisolated static let radius: Float = 0.0045
+    nonisolated static let widthPerMetre: Float = 0.0022
     /// Long lines go in pieces of at most this, so each piece widens by its own distance.
     static let piece: Float = 0.8
 
@@ -600,6 +609,7 @@ private struct ResultView: View {
     let canShowWalls: Bool
     @Binding var showWalls: Bool
     var working: String? = nil
+    let notice: String?
     let keepFixed: (RGBScanResult.Method) -> Void
     let scanAgain: () -> Void
     let done: () -> Void
@@ -608,6 +618,10 @@ private struct ResultView: View {
     var body: some View {
         let m = result.methods[result.index(of: methodName)]
         List {
+            if let notice { Section { Text(notice).foregroundStyle(.orange) } }
+            if let warning = m.fit.coverageWarning {
+                Section { Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            }
             if let working {
                 Section {
                     HStack(spacing: 10) {
@@ -645,7 +659,7 @@ private struct ResultView: View {
                     }
                 }
             }
-            Section("Measured") {
+            Section(m.fit.coverageWarning == nil ? "Measured" : "Partial estimates") {
                 LabeledContent("Floor area", value: m.fit.area.map { String(format: "%.1f m²", $0) } ?? "None")
                 LabeledContent("Ceiling height",
                                value: (m.heightFromDepth ?? m.fit.height).map { String(format: "%.2f m", $0) } ?? "Not found")
@@ -1107,6 +1121,7 @@ final class LocalRGBScanCapture {
     @ObservationIgnored private var objectVotes = RGBObjects.Votes<GridCell>()
     @ObservationIgnored private var wallLabels: RGBWallLabels?
     @ObservationIgnored private var labelsLoading = false
+    @ObservationIgnored private var retryLabelsAt: TimeInterval = 0
     @ObservationIgnored private var traceBusy = false
     @ObservationIgnored private var lastTraceTime: TimeInterval = 0
     private(set) var isScanning = false
@@ -1115,6 +1130,11 @@ final class LocalRGBScanCapture {
     private(set) var result: RGBScanResult?
     /// The folder of the scan whose result shows, so a fixed room is saved with it.
     private var resultDir: URL?
+    private var pendingScans: Set<String> = []
+
+    func isProcessing(_ scan: SavedScan) -> Bool {
+        pendingScans.contains(scan.url.lastPathComponent)
+    }
     private(set) var notice: String?
     private(set) var status = "Starting the camera"
     private(set) var trackingHint: String?
@@ -1133,8 +1153,26 @@ final class LocalRGBScanCapture {
     var pointCount: Int { worldPoints.count }
 
     func start() {
-        guard ARWorldTrackingConfiguration.isSupported else { return }
+        guard ARWorldTrackingConfiguration.isSupported, !isScanning else { return }
         reset()
+        let me = showing
+        processing = "Checking camera access"
+        Task {
+            let granted = await CameraPermission.ensureGranted()
+            guard showing == me else { return }
+            processing = nil
+            guard granted else {
+                notice = "Camera access is off. Allow camera access in Settings, then try again."
+                return
+            }
+            startCamera()
+        }
+    }
+
+    private var cameraStartedAt: TimeInterval = 0
+
+    private func startCamera() {
+        cameraStartedAt = ProcessInfo.processInfo.systemUptime
         let configuration = ARWorldTrackingConfiguration()
         configuration.worldAlignment = .gravity
         configuration.isAutoFocusEnabled = true
@@ -1160,6 +1198,7 @@ final class LocalRGBScanCapture {
         showing += 1
         stopCamera()
         result = nil
+        resultDir = nil
         processing = nil
         loadSaved()
     }
@@ -1168,6 +1207,7 @@ final class LocalRGBScanCapture {
         showing += 1
         stopCamera()
         result = nil
+        resultDir = nil
         processing = nil
         notice = nil
         status = "Starting the camera"
@@ -1219,7 +1259,8 @@ final class LocalRGBScanCapture {
     /// waits, up to 0.6 seconds, for a frame where the iPhone turns under 30 degrees a second, so fewer are blurred;
     /// 1024 pixels at quality 0.8 (640 at 0.7 until 2026-12-15, when the 3D photo model looked painted).
     func readPoints() {
-        guard isScanning, let frame = session.currentFrame, frame.timestamp != lastPointTime else { return }
+        guard isScanning, let frame = session.currentFrame, frame.timestamp >= cameraStartedAt,
+              frame.timestamp != lastPointTime else { return }
         lastPointTime = frame.timestamp
         guard case .normal = frame.camera.trackingState else { return }
         traceEdges(frame)
@@ -1272,7 +1313,14 @@ final class LocalRGBScanCapture {
     }
 
     func sample() {
-        guard isScanning, let frame = session.currentFrame else { return }
+        guard isScanning else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let frame = session.currentFrame, frame.timestamp >= cameraStartedAt, now - frame.timestamp < 5 else {
+            if now - cameraStartedAt >= 5 {
+                trackingHint = "The camera is not sending pictures. If it stays frozen, cancel and start again."
+            }
+            return
+        }
         let pose = frame.camera.transform
         let pos = RGBConvert.fitPoint(SIMD3(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z))
         let fwd = RGBConvert.fitPoint(-SIMD3(pose.columns.2.x, pose.columns.2.y, pose.columns.2.z))
@@ -1288,8 +1336,6 @@ final class LocalRGBScanCapture {
             let planes = currentPlanes()
             liveSurfaces = planes.filter { $0.kind == "table" || $0.kind == "seat" }
             liveWalls = RGBLiveWalls.find(planes: planes, theta: coach.theta, outline: coach.outline, seams: seamWalls)
-            planEdges()
-            placeLiveOpenings(planes)
             liveFloor = RGBConvert.trustedFloor(planes, points: worldPoints.values.map { (SIMD2(Double($0.0.x), Double($0.0.z)), Double($0.0.y)) },
                                                 cameraHeights: frames.map { Double($0.cameraToWorldColumnMajor[13]) }
                                                     + [Double(pose.columns.3.y)])
@@ -1299,6 +1345,8 @@ final class LocalRGBScanCapture {
             let camY = Double(pose.columns.3.y)
             floorGuess = planes.filter { $0.horizontal && Double($0.transformColumnMajor[13]) < camY - 0.7 }
                 .map { Double($0.transformColumnMajor[13]) }.min() ?? camY - 1.35
+            planEdges()
+            placeLiveOpenings(planes)
         }
         lookForSeams(frame)
         if frame.timestamp > lastSampleTime + sampleInterval, isDistinct(from: lastSamplePose, to: pose) {
@@ -1415,8 +1463,9 @@ final class LocalRGBScanCapture {
                 guard let m = loaded ?? RGBOpenings.load() else { return (nil, []) }
                 return (m, (try? RGBOpenings.look(m.model, jpeg: jpeg, frame: frame, index: index)) ?? [])
             }.value
-            guard self.walk == mine else { return }
+            // This model is shared across walks. Always release it, even for a discarded result.
             self.openingBusy = false
+            guard self.walk == mine else { return }
             if let model { self.openingModel = model }
             guard self.isScanning, !seen.isEmpty else { return }
             self.openingSeen += seen
@@ -1437,7 +1486,10 @@ final class LocalRGBScanCapture {
     /// placed on the traced walls only, tracing one wall dropped the doors and windows on the others).
     private func placeLiveOpenings(_ planes: [RGBCaptureFile.Plane]) {
         let segs = liveEdges.walls
-        guard let floor = coach.floorZ ?? liveFloor ?? floorGuess, !segs.isEmpty else { return }
+        guard let floor = coach.floorZ ?? liveFloor ?? floorGuess, !segs.isEmpty else {
+            liveOpenings = []
+            return
+        }
         var fit = RGBRoomFit.Result(ok: true, floor: floor, ceiling: coach.ceilingZ)
         fit.rot = [[1, 0], [0, 1]]
         fit.walls = segs.map { a, b in
@@ -1452,11 +1504,13 @@ final class LocalRGBScanCapture {
     private func traceEdges(_ frame: ARFrame) {
         guard frame.timestamp - lastTraceTime >= 0.3, !traceBusy else { return }
         guard let labeller = wallLabels else {
-            if !labelsLoading {
+            if !labelsLoading, frame.timestamp >= retryLabelsAt {
                 labelsLoading = true
                 Task {
                     let loaded = await Task.detached(priority: .utility) { RGBWallLabels() }.value
+                    self.labelsLoading = false
                     self.wallLabels = loaded
+                    if loaded == nil { self.retryLabelsAt = ProcessInfo.processInfo.systemUptime + 10 }
                 }
             }
             return
@@ -1502,6 +1556,7 @@ final class LocalRGBScanCapture {
             self.tracer = t
             self.traced = lines
             self.planEdges()
+            self.placeLiveOpenings(self.currentPlanes())
             self.liveObjects = objects
         }
     }
@@ -1564,6 +1619,7 @@ final class LocalRGBScanCapture {
     }
 
     func finish() {
+        guard isScanning else { return }
         sample()
         isScanning = false
         guard frames.count >= 3, pointCount >= 20, hasCaptureBaseline else {
@@ -1575,7 +1631,13 @@ final class LocalRGBScanCapture {
         // walk is saved as it is for testing but not fitted.
         guard frames.count >= 10, pointCount >= 150 else {
             let snap = snapshot(full: true)
-            Task { _ = await save(snap) }
+            let me = showing
+            Task {
+                let dir = await save(snap)
+                guard showing == me else { return }
+                if dir == nil { notice = "That short scan could not be saved." }
+                loadSaved()
+            }
             stopCamera()
             notice = "That scan was too short to measure. Walk around more of the room next time."
             return
@@ -1591,6 +1653,8 @@ final class LocalRGBScanCapture {
     private func findRoom(in snap: RGBCaptureFile, savedIn existing: URL?) {
         showing += 1
         let me = showing
+        resultDir = nil
+        notice = nil
         processing = existing == nil ? "Saving the scan" : "Finding the room"
         result = nil
         // Only the depth models this iPhone has (a reopened scan asked for every model before).
@@ -1601,31 +1665,49 @@ final class LocalRGBScanCapture {
             var dir = existing
             if dir == nil {
                 dir = await save(snap)
-                keep.step("Saved")
+                if dir != nil { keep.step("Saved") }
+                else if showing == me { notice = "This scan could not be saved. It will be lost when you leave." }
                 if showing == me { processing = "Finding the room" }
             }
+            if let dir { pendingScans.insert(dir.lastPathComponent) }
             let r = await Task.detached(priority: .userInitiated) { () -> RGBScanResult in
                 RGBProcess.run(snap, kinds: kinds, progress: { msg in
                     Task { @MainActor in
                         keep.step(msg)
-                        if self.showing == me { self.processing = msg }
+                        if self.showing == me, self.processing != nil { self.processing = msg }
                     }
                 }, partial: { r in
-                    Task { @MainActor in if self.showing == me { self.result = r } }
+                    Task { @MainActor in if self.showing == me, self.processing != nil, !r.methods.isEmpty { self.result = r } }
                 })
             }.value
+            var savedResult = false
             if let dir {
-                await Task.detached(priority: .userInitiated) {
-                    if let data = try? JSONEncoder().encode(r) {
-                        try? data.write(to: dir.appendingPathComponent("result.json"), options: .atomic)
-                    }
-                }.value
+                if !r.methods.isEmpty {
+                    savedResult = await Task.detached(priority: .userInitiated) {
+                        do {
+                            try LocalScanFiles.saveResult(r, in: dir)
+                            return true
+                        } catch { return false }
+                    }.value
+                }
+                pendingScans.remove(dir.lastPathComponent)
             }
-            keep.end(success: true)
-            if showing == me { resultDir = dir }
-            guard showing == me else { return }
+            keep.end(success: savedResult)
+            guard showing == me else {
+                if !isScanning, processing == nil, result == nil { loadSaved() }
+                return
+            }
             processing = nil
+            guard !r.methods.isEmpty else {
+                stopCamera()
+                notice = "No floor plan was produced."
+                return
+            }
+            resultDir = dir
             result = r
+            if dir != nil, !savedResult {
+                notice = "The scan was saved, but its floor plan could not be saved. Reopen the scan to try again."
+            }
         }
     }
 
@@ -1653,31 +1735,10 @@ final class LocalRGBScanCapture {
     /// App-private local storage. Never enters the project store, Photos, or the LabKey queue.
     private func save(_ snap: RGBCaptureFile) async -> URL? {
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let dir = await Task.detached(priority: .userInitiated) { Self.write(snap, stamp: stamp) }.value
-        if dir == nil { notice = "The scan couldn't be saved on the iPhone, so it's shown once only." }
-        return dir
-    }
-
-    /// The capture as capture.json in its own folder, and last-capture.json as a second name for the same file
-    /// (a hard link, so the pictures aren't stored twice).
-    nonisolated private static func write(_ snap: RGBCaptureFile, stamp: String) -> URL? {
-        guard let root else { return nil }
-        let fm = FileManager.default
-        let dir = root.appendingPathComponent("scans/\(stamp)", isDirectory: true)
-        do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(snap)
-            let capture = dir.appendingPathComponent("capture.json")
-            try data.write(to: capture, options: [.atomic, .completeFileProtection])
-            let last = root.appendingPathComponent("last-capture.json")
-            try? fm.removeItem(at: last)
-            if (try? fm.linkItem(at: capture, to: last)) == nil {
-                try? data.write(to: last, options: [.atomic, .completeFileProtection])
-            }
-            return dir
-        } catch {
-            return nil
-        }
+        return await Task.detached(priority: .userInitiated) { () -> URL? in
+            guard let root = Self.root else { return nil }
+            return try? LocalScanFiles.saveCapture(JSONEncoder().encode(snap), under: root, stamp: stamp)
+        }.value
     }
 
     func loadSaved() {
@@ -1689,7 +1750,12 @@ final class LocalRGBScanCapture {
             let r = (try? Data(contentsOf: d.appendingPathComponent("result.json")))
                 .flatMap { try? JSONDecoder().decode(RGBScanResult.self, from: $0) }
             // The same method the result screen opens on.
-            let best = r.flatMap { $0.methods.isEmpty ? nil : $0.methods[$0.index(of: nil)].fit }.flatMap { $0.ok ? $0.area : nil }
+            let best: Double? = r.flatMap { result in
+                guard !result.methods.isEmpty else { return nil }
+                let fit = result.methods[result.index(of: nil)].fit
+                guard fit.ok, fit.coverageWarning == nil else { return nil }
+                return fit.area
+            }
             return SavedScan(url: d, date: date, area: best)
         }
         .sorted { $0.date > $1.date }
@@ -1701,21 +1767,64 @@ final class LocalRGBScanCapture {
         r.methods.removeAll { $0.name == "Fixed" }
         r.methods.insert(m, at: 0)
         result = r
-        if let resultDir, let data = try? JSONEncoder().encode(r) {
-            try? data.write(to: resultDir.appendingPathComponent("result.json"), options: .atomic)
+        guard let resultDir else {
+            notice = "These edits are temporary. This scan has no saved copy."
+            return
+        }
+        do {
+            try LocalScanFiles.saveResult(r, in: resultDir)
+            notice = nil
+        } catch {
+            notice = "Your edits could not be saved. They will be lost when you leave."
         }
     }
 
+    // Decoding JSON checks element types, but the renderer also indexes coordinates in pairs.
+    nonisolated private static func canDisplay(_ r: RGBScanResult) -> Bool {
+        guard !r.methods.isEmpty else { return false }
+        for method in r.methods {
+            if let rot = method.fit.rot, rot.count != 2 || rot.contains(where: { $0.count != 2 }) { return false }
+            for w in method.fit.walls ?? [] where w.a.count < 2 || w.b.count < 2 { return false }
+            for o in method.openings ?? [] where o.a.count < 2 || o.b.count < 2 { return false }
+        }
+        return true
+    }
+
     func open(_ s: SavedScan) {
-        if let data = try? Data(contentsOf: s.url.appendingPathComponent("result.json")),
-           let r = try? JSONDecoder().decode(RGBScanResult.self, from: data) {
-            showing += 1
-            sessionLive = false
-            result = r
-            resultDir = s.url
-        } else if let data = try? Data(contentsOf: s.url.appendingPathComponent("capture.json")),
-                  let snap = try? JSONDecoder().decode(RGBCaptureFile.self, from: data) {
-            findRoom(in: snap, savedIn: s.url)
+        guard !isProcessing(s), processing == nil, !isScanning else { return }
+        showing += 1
+        let me = showing
+        notice = nil
+        resultDir = nil
+        processing = "Opening scan"
+        let dir = s.url
+        Task {
+            let (stored, capture) = await Task.detached(priority: .userInitiated) { () -> (RGBScanResult?, RGBCaptureFile?) in
+                if let data = try? Data(contentsOf: dir.appendingPathComponent("result.json")),
+                   let r = try? JSONDecoder().decode(RGBScanResult.self, from: data), Self.canDisplay(r) {
+                    return (r, nil)
+                }
+                guard let data = try? Data(contentsOf: dir.appendingPathComponent("capture.json")),
+                      let snap = try? JSONDecoder().decode(RGBCaptureFile.self, from: data),
+                      !snap.frames.isEmpty, snap.worldPointsXYZ.count.isMultiple(of: 3),
+                      snap.planes?.allSatisfy({ $0.transformColumnMajor.count == 16 && $0.boundaryXZ.count.isMultiple(of: 2) }) ?? true,
+                      snap.frames.allSatisfy({
+                          $0.width > 0 && $0.height > 0 && $0.cameraToWorldColumnMajor.count == 16
+                              && $0.intrinsicsColumnMajor.count == 9
+                      }) else { return (nil, nil) }
+                return (nil, snap)
+            }.value
+            guard showing == me else { return }
+            processing = nil
+            if let stored {
+                sessionLive = false
+                result = stored
+                resultDir = dir
+            } else if let capture {
+                findRoom(in: capture, savedIn: dir)
+            } else {
+                notice = "This scan could not be opened. Its files have been left in place."
+            }
         }
     }
 

@@ -36,8 +36,9 @@ final class AppLifeRecorder: NSObject {
     }
 
     /// Takes the place of the delegate when it is empty, wraps another one, and leaves itself or
-    /// its live wrapper alone.
-    func listen(to session: ARSession) {
+    /// its live wrapper alone. While RoomPlan captures (`roomPlanCaptures`), the place is RoomPlan's alone: the
+    /// recorder leaves it and gives back what it wrapped (`SessionListening.action(for:roomPlanCaptures:)`).
+    func listen(to session: ARSession, roomPlanCaptures: Bool = false) {
         let current = session.delegate
         let kind: SessionListening.Delegate
         if current == nil {
@@ -49,9 +50,18 @@ final class AppLifeRecorder: NSObject {
         } else {
             kind = .other
         }
-        switch SessionListening.action(for: kind) {
+        switch SessionListening.action(for: kind, roomPlanCaptures: roomPlanCaptures) {
         case .keep:
             return
+        case .leave:
+            wrapper = nil
+            session.delegate = nil
+            AppLog.record("app", "the recorder left the session's delegate place to RoomPlan")
+        case .unwrap:
+            let passedOnTo = wrapper?.passedOnTo
+            session.delegate = passedOnTo
+            wrapper = nil
+            AppLog.record("app", "the recorder gave the session's delegate place back to \(passedOnTo.map { String(describing: type(of: $0)) } ?? "nobody")")
         case .becomeDelegate:
             wrapper = nil
             session.delegate = self
@@ -177,6 +187,9 @@ final class ForwardingSessionDelegate: NSObject, ARSessionDelegate {
 
     /// False once the other delegate is gone: the recorder then takes the place itself.
     var passesOn: Bool { other != nil }
+
+    /// The delegate this passes on to, for giving the place back while RoomPlan captures.
+    var passedOnTo: (any ARSessionDelegate)? { other }
 
     override func responds(to selector: Selector!) -> Bool {
         super.responds(to: selector) || (other?.responds(to: selector) ?? false)

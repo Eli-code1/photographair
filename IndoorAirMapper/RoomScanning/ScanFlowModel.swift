@@ -62,10 +62,8 @@ final class ScanFlowModel {
     /// the iPad was not moved. The user must not be left thinking the walls were captured.
     static let emptyScanWarning = ScanRules.emptyScanWarning
 
-    /// How long the capture waits for its view to be on screen before it starts anyway.
+    /// How long the capture waits for its view to be on screen before reporting a failure.
     static let captureViewTimeout: Duration = .seconds(3)
-    /// How long the flow waits for RoomPlan to report that the capture is running.
-    static let captureStartTimeout: Duration = .seconds(10)
 
     let projectID: UUID
     /// The room being scanned. Changes when the user chooses "Scan as New Room".
@@ -235,6 +233,13 @@ final class ScanFlowModel {
         // Audit APP-5: the stand-in capture is for the simulator's tests; a TestFlight build never reads the argument.
         #if DEBUG
         if launchArguments.contains(MockRoomCaptureService.launchArgument) {
+            #if targetEnvironment(simulator)
+            if launchArguments.contains("-uiTestingTemporaryDiskStore"),
+               let flag = launchArguments.first(where: { $0.hasPrefix("-scanReplay=") }),
+               let scenario = ScanReplay(rawValue: String(flag.dropFirst("-scanReplay=".count))) {
+                return MockRoomCaptureService(replay: scenario)
+            }
+            #endif
             return MockRoomCaptureService()
         }
         #endif
@@ -250,6 +255,10 @@ final class ScanFlowModel {
             return nil
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private(set) var replayRequestsCancel = false
+    #endif
 
     /// True once RoomPlan has reported that the capture is really running.
     var captureHasStarted: Bool {
@@ -346,8 +355,17 @@ final class ScanFlowModel {
         guard phase == .starting else { return }
         // RoomPlan is started only once its view is in the window at its real size.
         // The view shows the capture view as soon as the phase is `starting`.
-        await waitUntilOnScreen(captureService.captureView)
+        let mounted = await waitUntilOnScreen(captureService.captureView)
         guard phase == .starting else { return }
+        guard !Task.isCancelled else {
+            cancel()
+            return
+        }
+        guard mounted || captureService is MockRoomCaptureService else {
+            AppLog.record("scan", "RoomPlan was not requested because the camera view never appeared")
+            fail(with: ScanError.roomProcessingFailed(reason: "the camera view did not appear"))
+            return
+        }
 
         // This replaces a placement lock of the previous scan with the lock of a running
         // capture ("Placing opens when the scan is finished and checked."): from here on the session
@@ -449,15 +467,17 @@ final class ScanFlowModel {
         }
     }
 
-    private func waitUntilOnScreen(_ view: UIView) async {
+    private func waitUntilOnScreen(_ view: UIView) async -> Bool {
         let deadline = ContinuousClock.now + Self.captureViewTimeout
-        while ContinuousClock.now < deadline {
+        while phase == .starting, !Task.isCancelled {
             if view.window != nil, view.bounds.width > 0, view.bounds.height > 0 {
-                return
+                return true
             }
-            try? await Task.sleep(for: .milliseconds(50))
+            guard ContinuousClock.now < deadline else { return false }
+            do { try await Task.sleep(for: .milliseconds(50)) }
+            catch { return false }
         }
-        AppLog.scan.notice("The capture view was not on screen in time. The capture starts anyway.")
+        return false
     }
 
     // MARK: - During the capture
@@ -467,13 +487,25 @@ final class ScanFlowModel {
     /// one that never leaves "relocalizing", leaves the room as it was. `save` removes it for a
     /// capture that delivered a result without that moment.
     private func runCapture(of service: any RoomCapturing) async -> Bool {
-        let deadline = ContinuousClock.now + Self.captureStartTimeout
-        while !service.hasStarted, phase == .capturing || phase == .processing,
-              !Task.isCancelled, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
+        let start = ContinuousClock.now
+        let requestTime = ProcessInfo.processInfo.systemUptime
+        var startup = ScanStartup()
+        while startup.decision == .waiting {
+            var fresh = (sessionManager.currentFrameWhileRunning?.timestamp ?? 0) > requestTime
+            #if DEBUG && targetEnvironment(simulator)
+            if let mock = service as? MockRoomCaptureService, let sample = mock.replaySample {
+                fresh = sample.fresh
+                if sample.cancelled, phase == .capturing { replayRequestsCancel = true }
+            }
+            #endif
+            startup.poll(elapsed: start.duration(to: .now), scannerStarted: service.hasStarted,
+                         freshFrame: fresh, cancelled: Task.isCancelled || (phase != .capturing && phase != .processing))
+            if startup.decision == .waiting { try? await Task.sleep(for: .milliseconds(50)) }
         }
-        guard !Task.isCancelled, phase == .capturing || phase == .processing else { return false }
-        guard service.hasStarted else {
+        guard startup.decision != .cancelled else { return false }
+        guard startup.decision == .started else {
+            AppLog.record("scan", "Capture startup failed \(startup.decision.rawValue)")
+            (service as? RoomCaptureService)?.recordStartTimeout()
             service.cancelCapture()
             fail(with: ScanError.roomProcessingFailed(reason: "the room scanner did not start"))
             return false
@@ -682,7 +714,7 @@ final class ScanFlowModel {
     /// True while the capture runs, except for a short while when the iPad has lost its place
     /// (`ScanCaptureAdvice.longestFinishLockSeconds`). Task 109: no minimum time.
     func isFinishAllowed(at date: Date) -> Bool {
-        guard phase == .capturing, captureStartedAt != nil else { return false }
+        guard phase == .capturing, captureHasStarted, captureStartedAt != nil else { return false }
         return ScanCaptureAdvice.isFinishAllowed(
             with: captureProblems(at: date),
             troubleSeconds: captureWatch.secondsNotNormal(at: ProcessInfo.processInfo.systemUptime)
@@ -701,7 +733,7 @@ final class ScanFlowModel {
     /// `ignoringTheLock` exists for the device self test, which finishes on its own schedule, also while the iPad
     /// is still finding its place.
     func finish(ignoringTheLock: Bool = false) {
-        guard phase == .capturing else { return }
+        guard phase == .capturing, captureHasStarted else { return }
         guard ignoringTheLock || isFinishAllowed(at: Date()) else { return }
         // Review 2 of task 100, finding B: the watch after a short inactive moment gets its last look before RoomPlan
         // stops, and before the place of the capture is noted, so what it finds is part of that.
@@ -800,7 +832,7 @@ final class ScanFlowModel {
         let store = store, projectID = projectID, roomID = roomID, pipeline = hvacPipeline
         let task = Task { @MainActor in
             await previous?.value
-            await removal?.value
+            _ = await removal?.value
             // Task 91: what is set aside on disk is the truth, also when this flow ended while it was being set aside.
             guard await store.setAsideScanRecord(projectID: projectID, roomID: roomID) != nil else { return }
             self.setAside = nil

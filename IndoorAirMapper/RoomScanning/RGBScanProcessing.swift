@@ -744,7 +744,7 @@ enum RGBProcess {
         methods.append(.init(name: "Points only", fit: pointsOnly, heightFromDepth: nil,
                              seconds: pointsSeconds, picturesScaled: 0,
                              furniture: furniture(capture, voxels: pointSets(P, frames).map {
-                                 RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false) } ?? [], fit: pointsOnly),
+                                 RGBFurniture.find(sets: $0, fit: pointsOnly, dense: false, rawPoints: P) } ?? [], fit: pointsOnly),
                              openings: RGBFurniture.openings(capture.planes ?? [], fit: pointsOnly)))
         partial(now())
         // Doors and windows from the pictures, once, on up to 60 spread over the walk; each method places them on

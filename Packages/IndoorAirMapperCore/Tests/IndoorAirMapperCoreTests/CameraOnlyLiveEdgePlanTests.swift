@@ -180,6 +180,29 @@ final class CameraOnlyLiveEdgePlanTests: XCTestCase {
         XCTAssertEqual(verticals(L).count, 2)
     }
 
+    func testTraceStopsAtConnectedCornersEvenWhenSplitOrReversed() {
+        let split = [(V(0, 0), V(1, 0)), (V(1, 0), V(4, 0))] + Array(square.dropFirst())
+        for live in [square, split, [(V(0, 0.05), V(4, 0.05))] + square] {
+            for (a, b) in [(V(-0.15, 0.01), V(4.15, 0.01)), (V(3.92, 0.06), V(0.08, 0.06))] {
+                let lines = plan(live, [(a, b, true, true)])
+                for z in [0.0, 2.4] {
+                    let edge = horizontals(lines).filter { abs($0.a.z - z) < 1e-9 }
+                    XCTAssertEqual(length(edge), 16, accuracy: 1e-8)
+                    XCTAssertEqual(looseEnds(lines, z: z), 0)
+                }
+            }
+        }
+    }
+
+    func testUnmatchedOverlappingTracesDrawOnceInEitherDirection() {
+        let lines = plan([], [(V(0, 0), V(2, 0), true, false), (V(3, 0), V(1, 0), false, true)])
+        for z in [0.02, 2.38] {
+            let edge = horizontals(lines).filter { abs($0.a.z - z) < 1e-9 }
+            XCTAssertEqual(length(edge), 3, accuracy: 1e-8)
+            XCTAssertEqual(length(edge.filter(\.seen)), 2, accuracy: 1e-8)
+        }
+    }
+
     // MARK: - from one look to the next
 
     /// Codex: a traced wall wavering about 30 cm from the live wall flipped the whole stretch every look.
