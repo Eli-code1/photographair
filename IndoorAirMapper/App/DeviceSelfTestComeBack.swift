@@ -22,7 +22,8 @@
 //    "comeBack newScan tick" prints the tracking state, whether fresh camera pictures arrive,
 //    what the capture saw, and whether the configuration still carries a map. Then the scan is
 //    cancelled, and "comeBack newScan room" says what became of the new room.
-//    "comeBack newScan verdict PASS" needs normal tracking and fresh pictures during the capture.
+//    "comeBack newScan verdict PASS" needs RoomPlan's own start, normal tracking and fresh pictures during the capture
+//    (fresh pictures alone came from the camera even when RoomPlan never started, 2026-12-15).
 // Task 110 (the review's success measures): "comeBack measures" says the time to placing, whether the room was
 //    found, the size of the come back's correction and whether it was confirmed, and the use of the two corners.
 //    With -selfTestCorners the test taps Line Up by Corners as soon as it is offered (15 s without the room) and
@@ -202,7 +203,8 @@ extension DeviceSelfTest {
                 + "warning=\"\(SelfTestText.oneLine(model.captureWarning(at: Date()) ?? "none"))\"")
             if model.phase != .capturing { break }
         }
-        let ran = trackingStates.contains(.normal) && freshTicks >= 4 && model.phase == .capturing
+        let roomPlanStarted = model.captureHasStarted
+        let ran = roomPlanStarted && trackingStates.contains(.normal) && freshTicks >= 4 && model.phase == .capturing
         let phaseAtEnd = SelfTestText.describe(model.phase)
         model.cancel()
         dismissScanFlow()
@@ -216,7 +218,7 @@ extension DeviceSelfTest {
             + "originalScanStatus=\(original?.scanStatus.rawValue ?? "missing") originalSamplers=\(samplers) "
             + "rooms=\(rooms.map { "\"\($0.room.name)\"" }.joined(separator: ","))")
         emit("comeBack newScan verdict \(ran ? "PASS" : "FAIL") trackingOnTheWay=\(trackingStates.map(\.rawValue).joined(separator: ">")) "
-            + "freshTicks=\(freshTicks)/8 phaseAtEnd=\(phaseAtEnd)")
+            + "roomPlanStarted=\(roomPlanStarted) freshTicks=\(freshTicks)/8 phaseAtEnd=\(phaseAtEnd)")
         return ran
     }
 

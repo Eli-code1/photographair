@@ -138,7 +138,12 @@ extension DeviceSelfTest {
         guard first.model.phase == .capturing else {
             throw SelfTestFailure("the second capture did not start, phase=\(SelfTestText.describe(first.model.phase))")
         }
-        _ = await wait(upTo: 10) { first.model.captureHasStarted }
+        // RoomPlan's own start, not the camera's frames (the 2026-12-15 field failure had frames and no start).
+        guard await wait(upTo: 10, until: { first.model.captureHasStarted }) else {
+            emit("roomCaptureStartNotReported")
+            first.model.cancel()
+            throw SelfTestFailure("RoomPlan did not confirm the second capture's start")
+        }
         try await Task.sleep(for: .seconds(3))
         emit("secondCaptureRunning")
         await reportFiles(projectID: project.id, roomID: roomID)
