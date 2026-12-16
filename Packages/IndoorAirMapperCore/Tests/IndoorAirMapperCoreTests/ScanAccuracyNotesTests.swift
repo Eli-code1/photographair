@@ -32,7 +32,10 @@ final class ScanAccuracyNotesTests: XCTestCase {
     func testTheSectionNamesTheAlignmentCheckValues() {
         let text = ScanAccuracyNotes.exportReadmeSection()
         XCTAssertTrue(text.contains("\(Int(ScanAlignmentConstants.toleranceMeters * 100)) cm"))
-        XCTAssertTrue(text.contains("\(Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())) percent of them"))
+        // The line review of 2026-12-16: the share the check asks for today (rule 2), not the 10 percent of rule 1, and
+        // the median the rule also asks for.
+        XCTAssertTrue(text.contains("at least \(Int((ScanAlignmentRule.ofToday.minimumShare * 100).rounded())) percent of them"), text)
+        XCTAssertTrue(text.contains("half of them within \(Int((ScanAlignmentRule.ofToday.largestMedianMeters * 100).rounded())) cm"), text)
         XCTAssertTrue(text.contains("at least \(ScanAlignmentConstants.minimumAgreeingCount) of them"))
         XCTAssertTrue(text.contains("scan-alignment.json"))
         XCTAssertTrue(text.contains("userOverride"))

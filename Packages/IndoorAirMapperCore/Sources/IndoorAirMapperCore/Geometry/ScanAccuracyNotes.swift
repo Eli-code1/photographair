@@ -17,7 +17,9 @@ public enum ScanAccuracyNotes {
         let stableYaw = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), WorldFrameConstants.stableYawToleranceDegrees)
         let stableReadings = WorldFrameConstants.requiredStableReadings
         let tolerance = Int((ScanAlignmentConstants.toleranceMeters * 100).rounded())
-        let fraction = Int((ScanAlignmentConstants.minimumAgreeingFraction * 100).rounded())
+        // The line review of 2026-12-16: the share and the median the check asks for today (rule 2), not rule 1's 10 percent.
+        let fraction = Int((ScanAlignmentRule.ofToday.minimumShare * 100).rounded())
+        let median = Int((ScanAlignmentRule.ofToday.largestMedianMeters * 100).rounded())
         let count = ScanAlignmentConstants.minimumAgreeingCount
         let floorTolerance = Int((ScanAlignmentConstants.floorToleranceMeters * 100).rounded())
         let floorSamples = ScanAlignmentConstants.minimumFloorSampleCount
@@ -52,7 +54,7 @@ public enum ScanAccuracyNotes {
         After every scan the app checks whether the room model lines up with positions from the \
         camera. Points on walls that the depth sensor measured must lie within \(tolerance) cm of a wall, door, window, or \
         opening of the room model: at least \(fraction) percent of them and at least \(count) of them, \
-        and the same share of the samples on the walls of every direction, with walls of at least \
+        with half of them within \(median) cm, and the same share of the samples on the walls of every direction, with walls of at least \
         \(directions) directions. A position whose ray meets a wall inside a door, a window, or an \
         opening of the room model, or within \(margin) cm of one, is left out: a door can sit back in its \
         frame, stand open, or be glass. The file counts them per direction (inOpeningCount). A \
