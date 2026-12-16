@@ -78,6 +78,11 @@ enum HVACScanMarkStore {
         guard next != current else { return }
         memory[roomID] = next
         AppLog.record("hvac", "scan marks of the scan before dropped count=\(current.count - next.count) marks=\(next.count)")
+        // The line review of 2026-12-16: a file nobody could read is never written over (audit VENT-17), here too.
+        guard !unreadable.contains(roomID) else {
+            AppLog.record("hvac", "scan marks dropped in memory only: the marks file couldn't be read")
+            return
+        }
         let previous = lastWrite
         lastWrite = Task {
             await previous?.value

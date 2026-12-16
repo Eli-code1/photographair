@@ -125,4 +125,26 @@ final class AuditFixesTests: AppModelTestCase {
         let again = await service.suggestion(for: candidateID, features: wide)
         XCTAssertEqual(again?.reason, "width 0.6", "the answer kept for the wide facts is the wide one")
     }
+
+    /// A marks file that exists but can't be read (damaged, or from a newer build) is never written over this launch,
+    /// also when a new capture drops the marks of the scan before. Before the fix the drop wrote its shorter list over
+    /// the file that a tap had left alone.
+    func testANewCaptureLeavesAnUnreadableMarksFileAsItIs() async throws {
+        let environment = environment()
+        let store = environment.projectStore
+        let bundle = try await DemoClassroom.install(into: store)
+        let room = try await store.createRoom(projectID: bundle.project.id, name: "Marks")
+        let damaged = Data("not a marks file".utf8)
+        try await store.saveArtifact(damaged, kind: .scanMarks, projectID: bundle.project.id, roomID: room.id)
+
+        let tappedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        await HVACScanMarkStore.set(UUID(), marked: true, store: store, projectID: bundle.project.id, roomID: room.id, at: tappedAt)
+        await HVACScanMarkStore.dropMarks(madeBefore: tappedAt.addingTimeInterval(60), store: store, projectID: bundle.project.id, roomID: room.id)
+        await HVACScanMarkStore.flush()
+        defer { HVACScanMarkStore.forget(room.id) }
+
+        let found = await store.artifactURL(.scanMarks, projectID: bundle.project.id, roomID: room.id)
+        let url = try XCTUnwrap(found)
+        XCTAssertEqual(try Data(contentsOf: url), damaged, "the marks file nobody could read is as it was")
+    }
 }
