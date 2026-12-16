@@ -33,6 +33,9 @@ import IndoorAirMapperCore
     func refreshAll() async {
         guard let projects = try? await store.listProjects() else { return }
         for summary in projects { await refresh(projectID: summary.project.id) }
+        // The line review of 2026-12-16: a deleted project's pictures are gone, so they no longer count.
+        let listed = Set(projects.map(\.project.id))
+        roomsByProject = roomsByProject.filter { listed.contains($0.key) }
     }
 
     /// Counts the rooms of one project (the project screen).

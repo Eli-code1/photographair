@@ -30,7 +30,15 @@ final class VentTypeSuggestionService {
         let suggestion: VentTypeSuggestion
     }
     @ObservationIgnored private var cache: [UUID: Cached] = [:]
-    @ObservationIgnored private var inFlight: [UUID: Task<VentTypeSuggestion, Never>] = [:]
+    /// The line review of 2026-12-16: an ask still running is joined only by an ask for the same facts from the same
+    /// suggester, and only its own ask clears it, so an ask with new facts never takes the old facts' answer.
+    private struct Running {
+        let features: VentFeatureSummary
+        let suggester: VentSuggester
+        let token: UUID
+        let task: Task<VentTypeSuggestion, Never>
+    }
+    @ObservationIgnored private var inFlight: [UUID: Running] = [:]
 
     init(
         isEnabled: @escaping @MainActor () -> Bool = { true },
@@ -68,24 +76,25 @@ final class VentTypeSuggestionService {
         #endif
         let choice = VentSuggestionRouting.suggester(availability: availability, cameraRunsInARoom: routedCameraRuns)
         if let cached = cache[candidateID], cached.features == features, cached.suggester == choice { return cached.suggestion }
-        let task: Task<VentTypeSuggestion, Never>
+        let running: Running
         var askedAt: ContinuousClock.Instant?
-        if let running = inFlight[candidateID] {
-            task = running
+        if let joined = inFlight[candidateID], joined.features == features, joined.suggester == choice {
+            running = joined
         } else {
             AppLog.record("hvac", VentSuggestionRouting.askedLine(candidateID: candidateID, suggester: choice, availability: availability, cameraRunsInARoom: cameraRuns))
             let suggester: any VentTypeSuggesting = choice == .languageModel ? modelSuggester : rulesSuggester
             askedAt = .now
-            task = Task.detached(priority: .userInitiated) { await suggester.suggest(for: features) }
-            inFlight[candidateID] = task
+            let task = Task.detached(priority: .userInitiated) { await suggester.suggest(for: features) }
+            running = Running(features: features, suggester: choice, token: UUID(), task: task)
+            inFlight[candidateID] = running
         }
-        let result = await task.value
+        let result = await running.task.value
         if let askedAt {
             let elapsed = askedAt.duration(to: .now)
             let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
             AppLog.record("hvac", VentSuggestionRouting.answeredLine(candidateID: candidateID, suggestion: result, seconds: seconds))
         }
-        inFlight[candidateID] = nil
+        if inFlight[candidateID]?.token == running.token { inFlight[candidateID] = nil }
         // Audit PIPE-10: an answer that comes after the switch was turned off is not kept.
         guard isEnabled() else { return nil }
         cache[candidateID] = Cached(features: features, suggester: choice, suggestion: result)

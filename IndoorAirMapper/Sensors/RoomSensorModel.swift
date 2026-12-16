@@ -439,9 +439,10 @@ import Observation
         }
         if everyLogIsIn {
             await prepare(sensor)
-        } else {
-            await refreshRunningReadings()
         }
+        // The line review of 2026-12-16: the readings are read again whatever the setup did. A setup held by another
+        // sensor returns at once, and the start then saw the reading it had just stopped and quietly refused.
+        await refreshRunningReadings()
         start(sensor: sensor, placement: placement, notes: notes, offeredSpot: offeredSpot)
     }
 
