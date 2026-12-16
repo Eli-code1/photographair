@@ -160,4 +160,17 @@ final class RoomLevelPartsTests: XCTestCase {
         XCTAssertEqual(byHeight[24]?.isNarrow, false, "0.6 m wide")
     }
 
+    /// The line review of 2026-12-16: a damaged level-points file (a number no room reaches, or a grid of almost nothing)
+    /// and a damaged vent size are looked up without a crash. Before the fix the cell numbers overflowed and stopped the app.
+    func testADamagedFileOrVentSizeIsLookedUpWithoutACrash() throws {
+        let index = try XCTUnwrap(RoomLevelPartsIndex(RoomLevelParts(floorPoints: [SIMD3(1e30, 0.1, 0)], ceilingPoints: grid(x: -1...1, z: -1...1, y: 3))))
+        XCTAssertTrue(index.floor.parts.isEmpty, "a point no room reaches is no part")
+        XCTAssertEqual(index.ceiling.parts.count, 1)
+        XCTAssertNil(RoomLevelPartsIndex(RoomLevelParts(gridMeters: 1e-30, floorPoints: [SIMD3(1, 0.1, 1)], ceilingPoints: [])), "a grid of almost nothing")
+        XCTAssertEqual(index.cells(around: SIMD3(1e30, 3, 0), radius: 0.15), [], "a spot no room reaches has no cells")
+        let wide = index.cells(around: SIMD3(0, 3, 0), radius: 1e30)
+        XCTAssertFalse(wide.isEmpty)
+        XCTAssertEqual(index.parts(of: index.ceiling, around: SIMD3(0, 3, 0), radius: 1e30, from: 2.9, to: 3.1).count, 1)
+    }
+
 }

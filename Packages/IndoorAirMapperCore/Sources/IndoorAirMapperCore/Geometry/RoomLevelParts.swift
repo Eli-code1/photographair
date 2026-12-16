@@ -139,6 +139,13 @@ struct RoomLevelPartsIndex: Sendable {
     static let sameHeightMeters: Float = HVACDetectionConstants.roomSurfaceDistanceMeters / 2
     /// A part in which no square this wide fits is narrow (a bulkhead, a shelf).
     static let narrowPartMeters: Float = 0.6
+    /// The line review of 2026-12-16: no room reaches this far from the scan's origin, and the parts are never taken on a
+    /// grid finer than this (0.2 to 0.5 m). A damaged file past either would overflow the cell numbers and stop the app.
+    static let farthestMeters: Float = 10_000
+    static let finestGridMeters: Float = 0.05
+    /// A lookup reaches at most this far around a spot (a vent is far smaller), so a damaged size can't overflow the
+    /// cell numbers or sweep without end.
+    static let farthestReachMeters: Float = 5
 
     /// One labeled part: its height (the mean of its points), its area, whether it is narrow, and the middles of its
     /// cells seen from above (x, z).
@@ -161,7 +168,7 @@ struct RoomLevelPartsIndex: Sendable {
     let ceiling: Side
 
     init?(_ parts: RoomLevelParts?) {
-        guard let parts, !parts.isEmpty, parts.gridMeters.isFinite, parts.gridMeters > 0 else { return nil }
+        guard let parts, !parts.isEmpty, parts.gridMeters.isFinite, parts.gridMeters >= Self.finestGridMeters else { return nil }
         gridMeters = parts.gridMeters
         floor = Self.label(parts.floorPoints, grid: parts.gridMeters)
         ceiling = Self.label(parts.ceilingPoints, grid: parts.gridMeters)
@@ -169,6 +176,11 @@ struct RoomLevelPartsIndex: Sendable {
 
     static func cell(_ point: SIMD3<Float>, grid: Float) -> SIMD2<Int32> {
         SIMD2(Int32((point.x / grid).rounded(.down)), Int32((point.z / grid).rounded(.down)))
+    }
+
+    /// A point a room can have: finite, and within `farthestMeters` of the origin on the floor plan.
+    static func isInReach(_ point: SIMD3<Float>) -> Bool {
+        point.y.isFinite && point.x.isFinite && point.z.isFinite && abs(point.x) < farthestMeters && abs(point.z) < farthestMeters
     }
 
     func middle(of cell: SIMD2<Int32>) -> SIMD2<Float> {
@@ -180,7 +192,7 @@ struct RoomLevelPartsIndex: Sendable {
     private static func label(_ points: [SIMD3<Float>], grid: Float) -> Side {
         var nodes: [(cell: SIMD2<Int32>, height: Float)] = []
         var byCell: [SIMD2<Int32>: [Int]] = [:]
-        for point in points where point.x.isFinite && point.y.isFinite && point.z.isFinite {
+        for point in points where isInReach(point) {
             let cell = Self.cell(point, grid: grid)
             byCell[cell, default: []].append(nodes.count)
             nodes.append((cell, point.y))
@@ -234,8 +246,8 @@ struct RoomLevelPartsIndex: Sendable {
     /// The spot's own cells and, with `oneAround`, one cell around them: the cell it is in and the cells whose middle is
     /// within its `radius` (plus a cell).
     func cells(around center: SIMD3<Float>, radius: Float, oneAround: Bool = true) -> [SIMD2<Int32>] {
-        let distance = max(radius, 0) + (oneAround ? gridMeters : 0)
-        guard center.x.isFinite, center.z.isFinite, distance.isFinite else { return [] }
+        let distance = min(max(radius, 0), Self.farthestReachMeters) + (oneAround ? gridMeters : 0)
+        guard Self.isInReach(center), distance.isFinite else { return [] }
         let flat = SIMD2(center.x, center.z)
         let middleCell = Self.cell(center, grid: gridMeters)
         let reach = Int32((distance / gridMeters).rounded(.up)) + 1
