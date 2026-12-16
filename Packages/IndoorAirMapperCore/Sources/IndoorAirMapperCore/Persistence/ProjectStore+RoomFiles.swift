@@ -102,7 +102,9 @@ extension ProjectStore {
         try prepare()
         let fileExtension = try StoreInputValidation.validatedExtension(fileExtension)
         let directory = try requireRoom(projectID: projectID, roomID: roomID)
-        let recorded = previousManifest(projectID)?.rooms.first { $0.roomID == roomID }?.lastPhotoNumber ?? 0
+        // A damaged manifest's number past any room's is left out, as `ProjectSerializer.number` leaves out such a name.
+        let recorded = (previousManifest(projectID)?.rooms.first { $0.roomID == roomID }?.lastPhotoNumber)
+            .flatMap { $0 <= ProjectSerializer.largestFileNumber ? $0 : nil } ?? 0
         let annotations = try? disk.readIfPresent(RoomAnnotations.self, from: disk.annotationsFile(projectID, roomID))
         let number = max(recorded, disk.highestPhotoNumber(inRoom: directory, annotations: annotations)) + 1
         // The number is recorded before the image is written, so it stays used even if this save

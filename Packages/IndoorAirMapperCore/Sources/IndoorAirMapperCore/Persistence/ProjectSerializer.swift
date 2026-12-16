@@ -136,12 +136,17 @@ struct ProjectSerializer: Sendable {
         return paths.sorted()
     }
 
-    /// Reads the number from "001.heic" or, with a prefix, from "candidate-0001.json".
+    /// The line review of 2026-12-16: no room gets this many photos or training samples, so a larger number is a damaged
+    /// file or name, and counting it would overflow the next number.
+    static let largestFileNumber = 999_999_999
+
+    /// Reads the number from "001.heic" or, with a prefix, from "candidate-0001.json". Nil past `largestFileNumber`.
     static func number(inFileName name: String, afterPrefix prefix: String = "") -> Int? {
         guard name.hasPrefix(prefix) else { return nil }
         let digits = name.dropFirst(prefix.count).prefix { $0 != "." }
-        guard !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber) else { return nil }
-        return Int(digits)
+        guard !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber), let number = Int(digits),
+              number <= largestFileNumber else { return nil }
+        return number
     }
 
     /// The highest photo number visible in the room: files in photos/ and paths referenced by
