@@ -41,3 +41,23 @@ Faults found and fixed at this checkpoint, each with a test that failed first wh
 - Three steps of the iPad's own self test went on when RoomPlan never confirmed its start: the first scan's start (that change is still waiting to be committed), the scan after coming back, and the second capture of a rescan. The last two now fail without RoomPlan's start. These run only on an iPad, so they were compile-checked, not run.
 
 Not changed, for the controller: the debug self tests save their projects in the app's real project list (the iPad drive uses a store of its own and refuses a build with a lab key, the self tests do neither); when Bluetooth is off, Open Settings opens the app's own page, which has no Bluetooth switch; and a few test checks that can pass without the thing they check.
+
+## 2026-12-16, fifth checkpoint
+
+The working copy review now documents 81,404 of 352,153 text lines (about 23 percent). Since the fourth checkpoint it has covered the package's geometry code, the doors and windows, the vents moved into the room, the developer reports, the demo room and the code that learns from vent answers. The rest of the package, its tests, the app's screens, the tools, the docs and the settings files are still to come. The review is incomplete.
+
+Faults found and fixed at this checkpoint, each with a test that failed first:
+- Starting a CO2 reading in one room after stopping one elsewhere was refused while another sensor was being set up.
+- Settings still counted the pictures of a deleted project.
+- When a vent's facts changed, the question about its type took the answer given for the old facts.
+- The rings of the suggested spots and the selection ring were wound the wrong way, so they didn't show from above. They now face up.
+- A suggested spot's ring and arrow sat under the stand's unturned foot as the ghost turned. They now follow the turned foot.
+- A damaged room heights file or a huge vent size crashed the vent search. A number no room reaches now gives no answer instead.
+- The export notes gave the old wall rule (10 percent of the points). They now give the rule the check uses: half the points on their walls, and half of those within 15 cm.
+- A new capture could write over a vent marks file the app couldn't read. It now leaves that file as it was, as a tap already did.
+
+Checked before this update: the iPad screen tests of the changed screens (10 of 10 passed), the package tests of the changed rules (96 of 96 passed) and a store build compile (no errors).
+
+Not changed, for the controller: a few thresholds whose notes say they came from test rooms, to be checked again on other buildings; some unused code and stale comments; a few messages that aren't yet written as the app's calm message type; and a vent the camera measured high under a vaulted ceiling stays where it was, which the export notes don't mention yet.
+
+The scan start fault itself still needs its iPad check: install a build with the fix, tap Start Scan right after launch and again after closing a scan, and look in the flight log for RoomPlan's own start or for the new timeout line that names who ran the camera.
