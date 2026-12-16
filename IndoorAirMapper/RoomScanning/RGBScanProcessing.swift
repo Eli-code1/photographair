@@ -714,12 +714,22 @@ enum RGBProcess {
     /// test kept him on a spinner for minutes.
     /// How many pictures the door and window finder looks at, spread over the walk.
     nonisolated(unsafe) static var openingPictures = 60
+    /// How many points the "glass" switch left out on the last run (for the test harness).
+    nonisolated(unsafe) static var windowPointsLeftOut = 0
 
     static func run(_ capture: RGBCaptureFile, kinds: [RGBDepthKind],
                     progress: @Sendable (String) -> Void,
                     partial: @Sendable (RGBScanResult) -> Void = { _ in }) -> RGBScanResult {
         let frames = RGBConvert.fitFrames(capture)
-        let P = RGBConvert.fitPoints(capture)
+        var P = RGBConvert.fitPoints(capture)
+        // "glass" (test only): the points on a window in the picture that first saw them are left out, so the view
+        // through a window or a glass wall doesn't open up the room past it.
+        if RGBRoomFit.experiment.contains("glass"), let tags = capture.pointFrameIndex, let labeller = RGBWallLabels() {
+            progress("Leaving out what the iPhone saw through windows")
+            let on = labeller.onWindows(P, firstSeen: tags, frames: frames, pictures: capture.frames.map(\.jpeg))
+            windowPointsLeftOut = on.filter { $0 }.count
+            P = P.indices.filter { !on[$0] }.map { P[$0] }
+        }
         var methods: [RGBScanResult.Method] = []
         progress("Finding walls from the points")
         let t0 = Date()

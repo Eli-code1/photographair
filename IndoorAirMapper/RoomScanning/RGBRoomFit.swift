@@ -545,8 +545,29 @@ enum RGBRoomFit {
 
     // MARK: - free space
 
+    /// Cells of the fine grid that hold real wall: 3 or more wall points (already turned to the room) within one
+    /// cell of it, so a sight line can't slip through between two points. For the "barrier" switch.
+    static func barrierGrid(_ wall: [SIMD2<Double>], origin: SIMD2<Double>, nx: Int, ny: Int) -> Grid {
+        var count = [Int32](repeating: 0, count: nx * ny)
+        for p in wall {
+            let i = Int(floor((p.x - origin.x) / cell)), j = Int(floor((p.y - origin.y) / cell))
+            if i >= 0 && i < nx && j >= 0 && j < ny { count[i * ny + j] += 1 }
+        }
+        var g = Grid(nx, ny)
+        for i in 0..<nx { for j in 0..<ny {
+            var c: Int32 = 0
+            for a in max(0, i - 1)...min(nx - 1, i + 1) { for b in max(0, j - 1)...min(ny - 1, j + 1) { c += count[a * ny + b] } }
+            g[i, j] = c >= 3
+        } }
+        return g
+    }
+
+    /// Open floor from sight lines: each line from a picture's camera to a point it saw opens the cells it crosses
+    /// (all but the last 10 cm). With a barrier (the "barrier" switch, test only), a line stops at the first cell of
+    /// real wall it meets 30 cm or more from the camera and 15 cm or more short of its point, so a point seen past a
+    /// wall (through a gap, a doorway or glass) doesn't open the floor behind that wall.
     static func carve(_ sets: [PointSet], floor fz: Double, top: Double, rot: simd_double2x2, origin: SIMD2<Double>,
-                      nx: Int, ny: Int) -> (free: [Int32], seenFloor: [Int32]) {
+                      nx: Int, ny: Int, barrier: Grid? = nil) -> (free: [Int32], seenFloor: [Int32]) {
         var free = [Int32](repeating: 0, count: nx * ny)
         var seen = [Int32](repeating: 0, count: nx * ny)
         func g(_ p: SIMD3<Double>) -> SIMD2<Double> { (rot * SIMD2(p.x, p.y) - origin) / cell }
@@ -566,6 +587,7 @@ enum RGBRoomFit {
                 while k / L < 1 - 2.0 / L {
                     let p = cam2 + (k / L) * vec
                     let i = Int(floor(p.x)), j = Int(floor(p.y))
+                    if let barrier, k >= 6, L - k > 3, i >= 0 && i < nx && j >= 0 && j < ny, barrier[i, j] { break }
                     if i >= 0 && i < nx && j >= 0 && j < ny { free[i * ny + j] += 1 }
                     k += 1
                 }
@@ -642,7 +664,8 @@ enum RGBRoomFit {
         // Without "rays", sight lines keep the 1.9 m limit even when "nocap" lifts it for wall points, so the two
         // switches stay apart.
         let carveTop = experiment.contains("rays") ? (ceiling.map { $0 - 0.1 } ?? fz + 2.8) : (st.byPosition ? min(top, fz + 1.9) : top)
-        let (free, seenFloor) = carve(sets, floor: fz, top: carveTop, rot: rot, origin: lo, nx: nx, ny: ny)
+        let (free, seenFloor) = carve(sets, floor: fz, top: carveTop, rot: rot, origin: lo, nx: nx, ny: ny,
+                                      barrier: experiment.contains("barrier") ? barrierGrid(W, origin: lo, nx: nx, ny: ny) : nil)
         var freemask = Grid(nx, ny)
         for k in freemask.v.indices { freemask.v[k] = free[k] >= Int32(st.freeMin) || seenFloor[k] >= Int32(st.floorMin) }
 
