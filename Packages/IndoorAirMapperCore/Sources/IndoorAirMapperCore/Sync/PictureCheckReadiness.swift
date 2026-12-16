@@ -6,7 +6,7 @@ import Foundation
 /// So every place that opens Review Pictures (the room's card, the project screen's line, the rooms in Share Pictures for
 /// Research) waits while its pictures are being checked, with one small quiet line ("Checking 12 pictures") and its
 /// button not yet usable, and opens at once when every picture has its answer. Nothing here lets a picture go: a person
-/// still looks at each one and taps Done (the university approval rests on this).
+/// still looks at each one and taps Done.
 public enum PictureCheckReadiness {
     /// The pictures of one room that Review Pictures would show.
     public struct Count: Equatable, Sendable {

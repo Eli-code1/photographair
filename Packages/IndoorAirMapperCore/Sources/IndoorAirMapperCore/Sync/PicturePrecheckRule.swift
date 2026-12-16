@@ -6,7 +6,7 @@ import Foundation
 ///
 /// The look ahead only fills in what the people check and the text check found (`SyncPeopleBook.verdicts`,
 /// `textBoxCounts`). It never makes a decision, so it can't let a picture go to the lab: a person still looks at every
-/// picture on Check Pictures and taps Done (docs/SYNC.md, the UW approval rests on this).
+/// picture on Check Pictures and taps Done (docs/SYNC.md).
 public enum PicturePrecheckRule {
     /// The moments a pass starts: new pictures are saved while a camera screen shows (the scan, placing), so the
     /// camera stopping is when they're there; the app opening (or coming back) catches pictures from before.
