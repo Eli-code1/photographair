@@ -62,6 +62,21 @@ struct ReviewSuggestionArrowProbes: View {
                                 .accessibilityIdentifier("review.debug.arrow.\(index)")
                         }
                     }
+                    // The line review of 2026-12-16: the ring of the first spot whose ghost is drawn (the accepted one is
+                    // the placement ghost, so its own ring isn't), so a test can see the ring is drawn from above.
+                    if let index = suggestions.firstIndex(where: { $0.id != state.acceptedID }) {
+                        let points = ReviewSuggestionGhosts.ringPoints(for: suggestions[index], isBest: index == 0, samplerType: state.samplerType, geometry: model.geometry)
+                        ForEach(Array(points.enumerated()), id: \.offset) { side, world in
+                            if let point = model.project(world) {
+                                Color.clear
+                                    .frame(width: 2, height: 2)
+                                    .position(x: CGFloat(point.x + 1) / 2 * geometry.size.width, y: CGFloat(1 - point.y) / 2 * geometry.size.height)
+                                    .accessibilityElement()
+                                    .accessibilityLabel("Ring \(side)")
+                                    .accessibilityIdentifier("review.debug.ring.\(side)")
+                            }
+                        }
+                    }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
             }

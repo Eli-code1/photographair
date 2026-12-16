@@ -143,6 +143,47 @@ final class ReviewSuggestedFacingUITests: XCTestCase {
         capture("t32-saved-sampler-facing-arrow-b")
     }
 
+    /// The line review of 2026-12-16: a suggested spot's ring is drawn as seen from above, not only from under the floor.
+    /// Round the middle of its band, its purple (blue well over green) shows at the points nothing covers. Points under
+    /// the plates and controls are skipped by id, but in the demo room some lie behind the window, the pole or the
+    /// arrows, which are drawn in the scene, so the check asks for two points: a ring wound to face the floor showed at
+    /// none of eight.
+    func testASuggestedSpotsRingShowsFromAbove() {
+        let app = openSuggestions()
+        guard let pixels = ScreenPixels(XCUIScreen.main.screenshot()) else { return XCTFail("no pixels") }
+        capture("ring-from-above")
+        let view = element("review.scene", in: app).frame
+        let covers = ["review.place.banner", "review.suggestion.plate.0", "review.suggestion.plate.1", "review.suggestion.plate.2", "review.viewMode"]
+            .map { element($0, in: app) }.filter(\.exists).map { $0.frame.insetBy(dx: -8, dy: -8) }
+        var shown: [Int] = []
+        var measured = 0
+        var skipped: [String] = []
+        for point in 0..<8 {
+            let probe = element("review.debug.ring.\(point)", in: app)
+            guard probe.exists else { skipped.append("\(point) missing"); continue }
+            let middle = CGPoint(x: probe.frame.midX, y: probe.frame.midY)
+            guard view.insetBy(dx: 20, dy: 20).contains(middle) else { skipped.append("\(point) out of view"); continue }
+            guard !covers.contains(where: { $0.contains(middle) }) else { skipped.append("\(point) under a plate or control"); continue }
+            measured += 1
+            let scale = pixels.scale
+            var purple = 0
+            for y in Int((middle.y - 3) * scale)..<Int((middle.y + 3) * scale) {
+                for x in Int((middle.x - 3) * scale)..<Int((middle.x + 3) * scale) {
+                    guard x >= 0, y >= 0, x < pixels.width, y < pixels.height else { continue }
+                    let i = (y * pixels.width + x) * 4
+                    if Int(pixels.data[i + 2]) - Int(pixels.data[i + 1]) > 40 { purple += 1 }
+                }
+            }
+            if purple >= 2 { shown.append(point) }
+        }
+        let summary = "ring shown at \(shown) of \(measured) measured, skipped \(skipped)"
+        let attachment = XCTAttachment(string: summary)
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertGreaterThanOrEqual(measured, 2, "too few ring points could be measured: \(summary)")
+        XCTAssertGreaterThanOrEqual(shown.count, 2, summary)
+    }
+
     /// Each floor arrow against the floor around it, from the screenshot's pixels: the arrow's
     /// darkest part (its outline) at least 3 to 1 against the most common color around it.
     private func assertArrowsStandOutFromTheFloor(in app: XCUIApplication, name: String, file: StaticString = #filePath, line: UInt = #line) {

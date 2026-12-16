@@ -137,6 +137,23 @@ enum ReviewSuggestionGhosts {
         let local = SamplerFacingArrow.middle(start: arrowStart(halfFootprint: halfFootprint, isBest: isBest), surfaceY: groundY - intake.y, style: arrowStyle(isBest: isBest, selected: selected))
         return intake + simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0)).act(local)
     }
+
+    /// UI tests only: eight world points round the middle of a spot's ring band (the ring isn't turned with the facing),
+    /// so a test can read the ring's pixels wherever the device, its arrow and its plate leave it in view.
+    static func ringPoints(for suggestion: PlacementGuidanceSuggestion, isBest: Bool, samplerType: String?, geometry: RoomGeometry?) -> [SIMD3<Float>] {
+        let intake = suggestion.intakePosition.simd
+        var groundY = intake.y - Float(suggestion.intakeHeightAboveFloorMeters - suggestion.baseHeightAboveFloorMeters)
+        if suggestion.needsStand, let pole = SamplerStand.pole(intake: intake, samplerType: samplerType, surfaceNormal: SIMD3<Float>(0, 1, 0), geometry: geometry), pole.lengthMeters > 0 {
+            groundY = pole.bottom.y
+        }
+        let size = isBest ? bestRing : otherRing
+        let middle = (size.inner + size.outer) / 2
+        let center = SIMD3<Float>(intake.x, groundY + RenderStyle.aboveSurfaceMeters, intake.z)
+        return (0..<8).map { step in
+            let angle = Float(step) * .pi / 4
+            return center + SIMD3<Float>(cos(angle) * middle, 0, sin(angle) * middle)
+        }
+    }
     #endif
 
     private static func signature(_ suggestions: [PlacementGuidanceSuggestion], samplerType: String?, selectedID: UUID?, hiddenID: UUID?) -> String {
