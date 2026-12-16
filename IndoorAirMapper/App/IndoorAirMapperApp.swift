@@ -207,14 +207,21 @@ struct IndoorAirMapperApp: App {
                                      forcedNoLiDAR: forced) == .needsLiDAR
     }()
 
-    private static var startsRGBPrototype: Bool {
+    /// The camera-only test, debug builds only: from the home screen on a device without LiDAR, or with
+    /// `-rgbPrototype` (`CameraOnlyTestLaunch`). UI tests, the simulator and an iPad with LiDAR get the ordinary app.
+    private static let startsRGBPrototype: Bool = {
         #if DEBUG
-        // This test build opens the capture screen from the home screen too, with no launch argument.
-        return true
+        #if targetEnvironment(simulator)
+        let isSimulator = true
+        #else
+        let isSimulator = false
+        #endif
+        return CameraOnlyTestLaunch.opens(isDebugBuild: true, arguments: ProcessInfo.processInfo.arguments,
+                                          hasLiDAR: DeviceCapability.isLiDARSupported, isSimulator: isSimulator)
         #else
         return false
         #endif
-    }
+    }()
 
     /// UI tests only: `-uiTestingDarkMode` opens the app in dark mode, for the contrast test.
     private static var uiTestColorScheme: ColorScheme? {
