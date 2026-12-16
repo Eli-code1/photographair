@@ -62,7 +62,8 @@ extension ARSessionManager {
             completion.finish()
         }
         // Apple: the handler is called on the session's delegate queue, the main queue when it
-        // has none. The delegate (`AppLifeRecorder`) sets no queue.
+        // has none. The app sets no queue, but RoomPlan, whose delegate holds the place at the end
+        // of a scan, might. So the handler touches only values that are safe on any queue.
         session.getCurrentWorldMap { map, error in
             defer { completion.finish() }
             guard ContinuousClock.now < deadline else {

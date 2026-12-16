@@ -13,10 +13,11 @@ import UIKit
 /// (docs/AR-SESSION-RULES.md rule 8): they are recorded, nothing else. It implements no
 /// callback for frames or anchors, so it keeps no frame alive.
 ///
-/// RoomPlan may take the delegate of the session for a scan. `listen(to:)` runs at every run of
-/// the session and on the session manager's reading: an empty place is taken, and another
-/// delegate is wrapped, every call passed on to it unchanged (`SessionListening`), so
-/// interruptions during and after a scan are recorded (review A, M1).
+/// `listen(to:)` runs at every run of the session and on the session manager's reading: an empty
+/// place is taken, and another delegate is wrapped, every call passed on to it unchanged
+/// (`SessionListening`), so interruptions after a scan are recorded (review A, M1). While RoomPlan
+/// captures, the place is RoomPlan's alone (field, build 107 on iPadOS 27.2.1): the recorder leaves
+/// it, and ARKit's interruptions of that time go unrecorded, while the app's own are still noted.
 @MainActor
 final class AppLifeRecorder: NSObject {
     private var life: AppLifeRecord
