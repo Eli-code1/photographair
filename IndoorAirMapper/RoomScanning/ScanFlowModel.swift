@@ -386,16 +386,44 @@ final class ScanFlowModel {
         captureTask = Task { [weak self] in
             await self?.runCapture(of: captureService) ?? false
         }
-        resultTask = Task { [weak self] in
+        resultTask = Self.deliverResult(of: captureService, save: { [weak self] result in
+            await self?.save(result)
+        }, fail: { [weak self] error in
+            self?.fail(with: error)
+        })
+    }
+
+    /// Waits for the capture's result and hands it to `save`, or a failure to `fail`. A cancel by the user is neither:
+    /// `cancel()` already put everything back.
+    ///
+    /// Blind round 3 (R3-1): the task holds the capture only while it waits. Until 2026-12-15 it held it until `save`
+    /// returned, so `save` setting `captureService = nil` and the session manager letting its copy go freed nothing:
+    /// RoomPlan's view lived through the wait and the annotation configuration that were meant to follow its release
+    /// (6cf7973f), and went only under the Room Scanned screen (`ScanResultDeliveryTests`).
+    static func deliverResult(
+        of service: any RoomCapturing,
+        save: @escaping @MainActor (RoomCaptureResult) async -> Void,
+        fail: @escaping @MainActor (any Error) -> Void
+    ) -> Task<Void, Never> {
+        Task { [weak service] in
             do {
-                let result = try await captureService.result()
-                await self?.save(result)
+                let result = try await waitForResult(of: service)
+                await save(result)
             } catch is CancellationError {
-                // Cancelled by the user. `cancel()` already put everything back.
             } catch {
-                self?.fail(with: error)
+                fail(error)
             }
         }
+    }
+
+    /// The capture is held here, for the wait only. One that is already gone can't deliver anything.
+    private static func waitForResult(of service: (any RoomCapturing)?) async throws -> RoomCaptureResult {
+        guard let service else {
+            // Nothing lets the capture go while it runs, so this would be a new fault: said, not hidden.
+            AppLog.record("scan", "the capture was gone before its result was waited for")
+            throw ScanError.roomProcessingFailed(reason: "the room scanner went away before it finished")
+        }
+        return try await service.result()
     }
 
     /// Task 91 (audit C2): at Start, the room may still be scanned in place: only vents tapped in the scan being
@@ -451,6 +479,9 @@ final class ScanFlowModel {
             return false
         }
         let isSimulated = service is MockRoomCaptureService
+        // Blind round 3: RoomPlan saying it started is not the camera giving pictures; the recorder says which.
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        var firstFrame = RoomPlanFirstFrameWatch(startedAt: startedAt)
         var trackingHasBeenNormal = false
         var datasetFrames: DatasetFrameRecorder?
         defer { datasetFrames?.recordSummary() }
@@ -476,6 +507,11 @@ final class ScanFlowModel {
                 }
             }
             let now = ProcessInfo.processInfo.systemUptime
+            if !isSimulated, let line = firstFrame.observe(
+                hasFreshFrame: (sessionManager.currentFrameWhileRunning?.timestamp ?? 0) > startedAt, at: now
+            ) {
+                AppLog.record("scan", line)
+            }
             if collector.isDue(at: now) {
                 watchFrameDuringCapture()
                 collector.add(gate.liveSamples().samples, at: now)

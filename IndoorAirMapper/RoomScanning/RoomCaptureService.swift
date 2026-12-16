@@ -23,6 +23,12 @@ final class RoomCaptureService: RoomCapturing {
     private var appObservers: [any NSObjectProtocol] = []
     private var rawData: CapturedRoomData?
     private(set) var hasStarted = false
+    /// Blind round 3: read back at Start (`RoomPlanStartCheck`), since the receiver was given to the session when the
+    /// view was still 0 by 0, and RoomPlan declares that session as possibly missing.
+    private weak var sessionWhenMade: RoomCaptureSession?
+    private let sessionExistedWhenMade: Bool
+    private let appSession: ARSession
+    private var runRequestedAt: TimeInterval?
 
     init(sessionManager: ARSessionManager) {
         let (events, continuation) = AsyncStream.makeStream(of: RoomCaptureEvent.self)
@@ -31,9 +37,13 @@ final class RoomCaptureService: RoomCapturing {
         // RoomPlan and annotations must share the same ARSession. Letting RoomCaptureView create
         // its own session here would give the room geometry a different world coordinate frame
         // than the annotations placed afterwards.
+        appSession = sessionManager.session
         roomCaptureView = RoomCaptureView(frame: .zero, arSession: sessionManager.session)
         roomCaptureView.delegate = coordinator
-        captureSession?.delegate = coordinator
+        let madeWith: RoomCaptureSession? = roomCaptureView.captureSession
+        sessionExistedWhenMade = madeWith != nil
+        sessionWhenMade = madeWith
+        madeWith?.delegate = coordinator
 
         eventTask = Task { [weak self] in
             for await event in events {
@@ -61,8 +71,16 @@ final class RoomCaptureService: RoomCapturing {
             outcome.resolve(.failure(ScanError.roomProcessingFailed(reason: "the room scanner could not be started")))
             return
         }
+        // Blind round 3: whatever happened since the view was made (its first layout, a new session), the receiver is
+        // set on the session that runs now, and what wasn't as assumed is written down.
+        let facts = RoomCaptureStartFacts.read(view: roomCaptureView, session: captureSession, receiver: coordinator,
+                                               sessionWhenMade: sessionWhenMade, sessionExistedWhenMade: sessionExistedWhenMade,
+                                               appSession: appSession)
+        captureSession.delegate = coordinator
+        roomCaptureView.delegate = coordinator
+        runRequestedAt = ProcessInfo.processInfo.systemUptime
         captureSession.run(configuration: RoomCaptureSession.Configuration())
-        AppLog.record("scan", "RoomPlan run requested")
+        AppLog.record("scan", RoomPlanStartCheck.line(facts))
         AppLog.scan.info("RoomPlan capture requested")
     }
 
@@ -118,6 +136,10 @@ final class RoomCaptureService: RoomCapturing {
         switch event {
         case .started:
             hasStarted = true
+            if let runRequestedAt {
+                AppLog.record("scan", String(format: "RoomPlan said it started %.1f s after the run was asked for",
+                                             ProcessInfo.processInfo.systemUptime - runRequestedAt))
+            }
             AppLog.scan.info("RoomPlan capture started")
         case .ended(let error):
             if let error {
@@ -225,5 +247,23 @@ final class RoomCaptureService: RoomCapturing {
         case .internalError: return .internalError
         @unknown default: return .other(error.localizedDescription)
         }
+    }
+}
+
+/// Reads back, at Start, what the app assumed about RoomPlan when it made the view.
+@MainActor
+enum RoomCaptureStartFacts {
+    static func read(view: RoomCaptureView, session: RoomCaptureSession, receiver: AnyObject,
+                     sessionWhenMade: RoomCaptureSession?, sessionExistedWhenMade: Bool, appSession: ARSession) -> RoomPlanStartCheck.Facts {
+        RoomPlanStartCheck.Facts(
+            sessionExistedWhenMade: sessionExistedWhenMade,
+            receiverWasSet: session.delegate === receiver,
+            sameSessionAsWhenMade: sessionWhenMade === session,
+            usesTheAppsCameraSession: session.arSession === appSession,
+            viewIsInWindow: view.window != nil,
+            viewWidth: Double(view.bounds.width),
+            viewHeight: Double(view.bounds.height),
+            appIsActive: UIApplication.shared.applicationState == .active
+        )
     }
 }
