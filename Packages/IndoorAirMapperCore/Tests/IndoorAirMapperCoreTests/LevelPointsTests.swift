@@ -376,6 +376,31 @@ final class LevelPointsTests: XCTestCase {
         XCTAssertThrowsError(try LevelPointsFile.decode(from: Data("not json".utf8)))
     }
 
+    /// The line review of 2026-12-16: a damaged file with a number no room reaches was read, and writing it again (a later
+    /// take with fewer points keeps the saved ones) stopped the app, since the millimeters overflowed. It is refused now,
+    /// so the take writes over it.
+    func testAFileWithANumberNoRoomReachesIsRefused() async throws {
+        let date = #""savedAt":"2026-11-18T11:06:40Z""#
+        for damaged in [
+            #"{"version":1,\#(date),"points":[[1e30,0,0]]}"#,
+            #"{"version":1,\#(date),"points":[[0,1e20,0]]}"#,
+            #"{"version":1,\#(date),"gridMeters":1e20,"points":[[0,0,0]]}"#,
+            #"{"version":1,\#(date),"points":[],"partsGridMeters":1e20,"floorParts":[],"ceilingParts":[[0,2.5,0]]}"#,
+            #"{"version":1,\#(date),"points":[],"partsGridMeters":0.3,"floorParts":[[0,0,-1e25]],"ceilingParts":[]}"#,
+        ] {
+            XCTAssertThrowsError(try LevelPointsFile.decode(from: Data(damaged.utf8)), damaged)
+        }
+        let (store, projectID, roomID) = try await makeRoom()
+        let floor = try await floor(of: store, projectID, roomID)
+        let points = Array(repeating: #"[0,1,0]"#, count: 1000).joined(separator: ",") + #",[1e20,1,0]"#
+        try await store.saveArtifact(Data(#"{"version":1,\#(date),"points":[\#(points)]}"#.utf8), kind: .levelPoints,
+                                     projectID: projectID, roomID: roomID)
+        let line = await LevelPointsSaving.save([top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.75)], meshAnchorCount: 1,
+                                                moment: .cameraScreenClosed, store: store, projectID: projectID, roomID: roomID,
+                                                at: Date(), mainThreadSeconds: 0, stillCurrent: { true })
+        XCTAssertTrue(line.hasPrefix("scan level points saved count=100 "), line)
+    }
+
     func testATypicalRoomStaysAFewHundredKilobytes() {
         // About six square meters of tops: two desks, a table, a counter and a sill.
         let meshes = [

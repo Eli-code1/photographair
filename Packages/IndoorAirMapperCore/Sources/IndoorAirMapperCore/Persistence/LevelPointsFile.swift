@@ -77,17 +77,26 @@ public struct LevelPointsFile: Equatable, Sendable {
         text += "]"
     }
 
+    /// The line review of 2026-12-16: no room reaches this far from the scan's origin, and no grid is this coarse. A
+    /// damaged file with a larger number is refused, since writing it again would overflow the millimeters.
+    static let farthestMeters: Double = 10_000
+
     /// Reads a file of any version; a reader that needs version 1 checks `version`. Throws for anything that is not
-    /// a list of three numbers per point.
+    /// a list of three numbers per point, or that has a number past `farthestMeters`.
     public static func decode(from data: Data) throws -> LevelPointsFile {
         let stored = try JSONCoding.decoder().decode(Stored.self, from: data)
+        func damaged(_ words: String) -> DecodingError {
+            DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: words))
+        }
+        func inReach(_ number: Double) -> Bool { number.isFinite && abs(number) <= farthestMeters }
         func read(_ list: [[Double]]) throws -> [SIMD3<Float>] {
             try list.map { numbers -> SIMD3<Float> in
-                guard numbers.count == 3, numbers.allSatisfy(\.isFinite) else {
-                    throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "a point is not three numbers"))
-                }
+                guard numbers.count == 3, numbers.allSatisfy(inReach) else { throw damaged("a point is not three numbers in reach") }
                 return SIMD3(Float(numbers[0]), Float(numbers[1]), Float(numbers[2]))
             }
+        }
+        for grid in [stored.gridMeters, stored.partsGridMeters].compactMap({ $0 }) where grid.isFinite && !inReach(grid) {
+            throw damaged("a grid no room has")
         }
         var parts: RoomLevelParts?
         if let grid = stored.partsGridMeters, grid.isFinite, grid > 0 {
