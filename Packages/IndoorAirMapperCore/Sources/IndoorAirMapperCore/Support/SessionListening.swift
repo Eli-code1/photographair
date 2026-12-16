@@ -1,8 +1,9 @@
 /// Review A, M1: how the flight recorder keeps hearing the shared session. RoomPlan may take the
 /// delegate of the session for a scan, and nothing gave it back to the recorder afterwards, so
 /// the interruptions after the first room (the sleep between two rooms) were not recorded.
-/// The recorder never takes RoomPlan's place: it wraps RoomPlan's delegate and passes every
-/// call on to it. Read at every run of the session and at the session manager's readings.
+/// Outside a capture the recorder never takes RoomPlan's place: it wraps RoomPlan's delegate and
+/// passes every call on to it. During a capture it stays out (`action(for:roomPlanCaptures:)`).
+/// Read at every run of the session and at the session manager's readings.
 public enum SessionListening {
     /// Who the delegate of the session is now.
     public enum Delegate: Equatable, Sendable {

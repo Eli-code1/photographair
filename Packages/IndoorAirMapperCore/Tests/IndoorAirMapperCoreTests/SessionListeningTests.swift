@@ -2,8 +2,8 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 /// Review A, M1: the recorder keeps hearing the shared session. RoomPlan may take the delegate
-/// for a scan; the recorder then wraps it and passes every call on, and takes the place again
-/// when that delegate is gone.
+/// for a scan; outside a capture the recorder then wraps it and passes every call on, and takes the
+/// place again when that delegate is gone. During a capture it stays out.
 final class SessionListeningTests: XCTestCase {
     func testAnEmptyPlaceIsTaken() {
         XCTAssertEqual(SessionListening.action(for: .none), .becomeDelegate)
