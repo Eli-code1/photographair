@@ -178,6 +178,22 @@ final class VentAuditFixTests: XCTestCase {
         }
     }
 
+    /// The line review of 2026-12-16: with only a vent of unknown type, the panel said no supply was marked "so the
+    /// supply air stream was not considered", and in the next line that the vent was taken as a supply, which the
+    /// stream rule does. The first line was not true.
+    func testAVentOfUnknownTypeAloneDoesNotSayTheSupplyWasNotConsidered() throws {
+        let roomID = PlacementTestRooms.roomID
+        let unknown = try AirflowTestRooms.vent(.unknown, at: SIMD3(3, 2.9, 2))
+        let returnVent = try AirflowTestRooms.vent(.returnAir, at: SIMD3(3, 0.3, -2.9), surfaceNormal: SIMD3(0, 0, 1))
+        let result = PlacementGuidanceAdvisor.advise(
+            roomID: roomID, geometry: try AirflowTestRooms.standardRoom(), annotations: RoomAnnotations(roomID: roomID, samplers: [], hvac: [unknown, returnVent]),
+            samplerKind: "Apollo", now: PlacementTestRooms.date
+        )
+        XCTAssertFalse(result.notKnown.contains(PlacementGuidanceAdvisor.noSupplySentence), result.notKnown.joined(separator: "\n"))
+        XCTAssertTrue(result.notKnown.contains { $0.hasSuffix("isn't set, so it was taken as a supply blowing straight out of its face.") }, result.notKnown.joined(separator: "\n"))
+        XCTAssertEqual(result.ventLine, "Set the vent types for better spots.", "the panel still asks for the type")
+    }
+
     // MARK: ANNO-4. Deleting a vent deletes its reference picture
 
     func testDeletingAVentDeletesItsReferencePictureButNotAnotherOne() async throws {
