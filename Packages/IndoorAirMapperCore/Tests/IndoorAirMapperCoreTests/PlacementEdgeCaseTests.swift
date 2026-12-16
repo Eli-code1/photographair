@@ -235,6 +235,21 @@ final class PlacementEdgeCaseTests: XCTestCase {
         }
     }
 
+    /// The line review of 2026-12-16: a suggestion's id counts the spot's position in whole millimeters, and a table saved
+    /// a hundred thousand billion metres away (a corrupt file, in a room with a floor and no walls) overflowed that count
+    /// and stopped the app. The id is still the same for the same spot.
+    func testASpotSavedFarPastAnyRoomStillGetsAnID() throws {
+        let far = SamplerPlacementAdvisor.deterministicID(roomID: roomID, position: SIMD3(1e20, 0, -3e38))
+        XCTAssertEqual(far, SamplerPlacementAdvisor.deterministicID(roomID: roomID, position: SIMD3(1e20, 0, -3e38)))
+        XCTAssertNotEqual(far, SamplerPlacementAdvisor.deterministicID(roomID: roomID, position: SIMD3(0, 0, 0)))
+        let floor = try AirflowTestRooms.boxSurfaces(width: 8, length: 6, height: 3).filter { $0.kind == .floor }
+        let table = try AirflowTestRooms.object("table", center: SIMD3(1e17, 0.375, 0), size: SIMD3(1.2, 0.75, 0.8))
+        let geometry = RoomGeometry(source: .fixture, surfaces: floor, objects: [table], capturedAt: date)
+        let result = PlacementGuidanceAdvisor.advise(roomID: roomID, geometry: geometry, annotations: RoomAnnotations(roomID: roomID),
+                                                     samplerKind: "Apollo", now: date)
+        XCTAssertLessThanOrEqual(result.suggestions.count, g.maximumSuggestions)
+    }
+
     func testAVentSavedWithAnEndlessSizeGetsTheMostPathways() throws {
         var vent = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 2.9, 0), pattern: .fourWay)
         vent.widthMeters = 1e200

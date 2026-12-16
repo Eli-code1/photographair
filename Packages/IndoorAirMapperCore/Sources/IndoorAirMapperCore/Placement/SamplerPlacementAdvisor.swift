@@ -253,9 +253,14 @@ public enum SamplerPlacementAdvisor {
     }
 
     /// A version 8 layout UUID from the room and the position rounded to millimeters (two 64-bit FNV-1a hashes).
-    /// Not cryptographic; it only has to be repeatable.
+    /// Not cryptographic; it only has to be repeatable. The line review of 2026-12-16: a position past what a whole
+    /// number of millimeters holds (a corrupt file) counts as the largest one, so it can't stop the app.
     static func deterministicID(roomID: UUID, position: SIMD3<Float>) -> UUID {
-        let millimeters = [position.x, position.y, position.z].map { Int(($0 * 1000).rounded()) }
+        let millimeters = [position.x, position.y, position.z].map { value -> Int in
+            let scaled = (Double(value) * 1000).rounded()
+            guard scaled.isFinite, abs(scaled) < 9e18 else { return scaled < 0 ? Int.min : Int.max }
+            return Int(scaled)
+        }
         let key = "\(roomID.uuidString)|\(millimeters[0])|\(millimeters[1])|\(millimeters[2])"
         func fnv1a(_ offset: UInt64) -> UInt64 {
             key.utf8.reduce(offset) { ($0 ^ UInt64($1)) &* 0x0000_0100_0000_01B3 }
