@@ -192,9 +192,23 @@ private struct LiveEdgesView: UIViewRepresentable {
     /// Doors and windows found so far (fit world), each drawn as a white rectangle round it.
     let openings: [RGBFurniture.Opening]
 
-    final class Coordinator {
+    final class Coordinator: NSObject, ARSCNViewDelegate {
         let root = SCNNode()
         var drawn = ""
+        /// Every line drawn, so each frame can keep it at least a few points wide however far away it is.
+        private var lines: [SCNNode] = []
+        private let lock = NSLock()
+
+        func setLines(_ nodes: [SCNNode]) { lock.lock(); lines = nodes; lock.unlock() }
+
+        func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+            guard let eye = renderer.pointOfView?.simdWorldPosition else { return }
+            lock.lock(); let nodes = lines; lock.unlock()
+            for n in nodes {
+                let k = max(1, simd_distance(eye, n.simdWorldPosition) * LiveEdgesView.widthPerMetre / LiveEdgesView.radius)
+                n.simdScale = SIMD3(k, 1, k)
+            }
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -203,6 +217,7 @@ private struct LiveEdgesView: UIViewRepresentable {
         let view = ARSCNView(frame: .zero)
         view.session = session
         view.automaticallyUpdatesLighting = false
+        view.delegate = context.coordinator
         view.scene.rootNode.addChildNode(context.coordinator.root)
         return view
     }
@@ -213,6 +228,7 @@ private struct LiveEdgesView: UIViewRepresentable {
         guard key != c.drawn else { return }
         c.drawn = key
         c.root.childNodes.forEach { $0.removeFromParentNode() }
+        defer { c.setLines(c.root.childNodes) }
         guard let floor = coach.floorZ ?? floorY else { return }
         let top = coach.ceilingZ ?? floor + 2.4
         func pt(_ p: SIMD2<Double>, _ z: Double) -> SIMD3<Float> { RGBConvert.arkitPoint(SIMD3(p.x, p.y, z)) }
@@ -249,37 +265,39 @@ private struct LiveEdgesView: UIViewRepresentable {
                 c.root.addChildNode(Self.line(low[k], topPts[k], .white))
             }
         }
-        // The walls traced from the pictures, at the heights they were traced with.
-        // An edge a picture has shown is solid; the other edge of the same wall is faint (Codex, 2026-12-13: both
-        // were solid when only one had been seen).
-        if !traced.walls.isEmpty {
-            let guessed = UIColor.white.withAlphaComponent(0.35)
-            for (a, b, top, foot) in traced.walls {
-                c.root.addChildNode(Self.line(pt(a, traced.floorZ), pt(b, traced.floorZ), foot ? .white : guessed))
-                c.root.addChildNode(Self.line(pt(a, traced.ceilingZ), pt(b, traced.ceilingZ), top ? .white : guessed))
-            }
-            for e in traced.corners {
-                c.root.addChildNode(Self.line(pt(e, traced.floorZ), pt(e, traced.ceilingZ), .white))
-            }
-            return
+        // The walls traced from the pictures, at the heights they were traced with, and ARKit's own wall surfaces
+        // wherever no traced wall runs along them (LiveEdgePlan). An edge a picture has shown is solid; the other
+        // edge of the same wall is dashed (Codex, 2026-12-13: both were solid when only one had been seen; then
+        // faint at 35 percent, which was hard to see on a light wall).
+        let plan = LiveEdgePlan.lines(live: live.walls.map { ($0.a, $0.b) }, floor: floor, top: top,
+                                      traced: traced.walls, corners: traced.corners,
+                                      tracedFloor: traced.floorZ, tracedTop: traced.ceilingZ)
+        for l in plan {
+            let a = RGBConvert.arkitPoint(l.a), b = RGBConvert.arkitPoint(l.b)
+            if l.seen { Self.pieces(a, b, Self.piece).forEach { c.root.addChildNode(Self.line($0.0, $0.1, .white)) } }
+            else { Self.dashes(a, b).forEach { c.root.addChildNode(Self.line($0.0, $0.1, .white)) } }
         }
-        let faint = UIColor.white.withAlphaComponent(0.35)
-        let segs: [(SIMD2<Double>, SIMD2<Double>, Bool)] = live.walls.map { ($0.a, $0.b, true) }
-        for (a, b, solid) in segs {
-            let col = solid ? UIColor.white : faint
-            c.root.addChildNode(Self.line(pt(a, floor), pt(b, floor), col))
-            c.root.addChildNode(Self.line(pt(a, top), pt(b, top), col))
-        }
-        var ends: [(SIMD2<Double>, Bool)] = []
-        for (a, b, solid) in segs {
-            for e in [a, b] {
-                if let k = ends.firstIndex(where: { simd_distance($0.0, e) < 0.05 }) { ends[k].1 = ends[k].1 || solid }
-                else { ends.append((e, solid)) }
-            }
-        }
-        for (e, solid) in ends {
-            c.root.addChildNode(Self.line(pt(e, floor), pt(e, top), solid ? .white : faint))
-        }
+    }
+
+    /// A line's own radius, and the least it may look from afar: about 0.25 percent of the distance, so a line 4 m
+    /// away is as wide on screen as one 2 m away (Codex, 2026-12-15: lines across the room were hard to see).
+    static let radius: Float = 0.0045
+    static let widthPerMetre: Float = 0.0022
+    /// Long lines go in pieces of at most this, so each piece widens by its own distance.
+    static let piece: Float = 0.8
+
+    static func pieces(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ most: Float) -> [(SIMD3<Float>, SIMD3<Float>)] {
+        let n = max(1, Int((simd_distance(a, b) / most).rounded(.up)))
+        return (0..<n).map { k in (a + (b - a) * Float(k) / Float(n), a + (b - a) * Float(k + 1) / Float(n)) }
+    }
+
+    /// 12 cm on, 8 cm off.
+    static func dashes(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> [(SIMD3<Float>, SIMD3<Float>)] {
+        let L = simd_distance(a, b)
+        guard L > 0.2 else { return [(a, b)] }
+        var out: [(SIMD3<Float>, SIMD3<Float>)] = [], t: Float = 0
+        while t < L { out.append((a + (b - a) * (t / L), a + (b - a) * (min(t + 0.12, L) / L))); t += 0.2 }
+        return out
     }
 
     private var signature: String {
@@ -299,16 +317,25 @@ private struct LiveEdgesView: UIViewRepresentable {
             .joined(separator: "|")
     }
 
+    /// A white line with a dark rim round it, so it shows on a white wall as well as a dark one.
     static func line(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ color: UIColor) -> SCNNode {
         let d = b - a
         let L = simd_length(d)
-        let cyl = SCNCylinder(radius: 0.0045, height: CGFloat(max(L, 0.001)))
-        let mat = SCNMaterial()
-        mat.diffuse.contents = color
-        mat.lightingModel = .constant
-        mat.readsFromDepthBuffer = false
-        cyl.materials = [mat]
-        let node = SCNNode(geometry: cyl)
+        func tube(_ r: Float, _ col: UIColor, _ order: Int) -> SCNNode {
+            let cyl = SCNCylinder(radius: CGFloat(r), height: CGFloat(max(L, 0.001)))
+            let mat = SCNMaterial()
+            mat.diffuse.contents = col
+            mat.lightingModel = .constant
+            mat.readsFromDepthBuffer = false
+            mat.writesToDepthBuffer = false
+            cyl.materials = [mat]
+            let n = SCNNode(geometry: cyl)
+            n.renderingOrder = order
+            return n
+        }
+        let node = SCNNode()
+        node.addChildNode(tube(radius * 1.9, UIColor.black.withAlphaComponent(0.45), 9))
+        node.addChildNode(tube(radius, color, 10))
         node.simdPosition = (a + b) / 2
         if L > 1e-4 {
             let up = SIMD3<Float>(0, 1, 0), dir = d / L
@@ -320,7 +347,6 @@ private struct LiveEdgesView: UIViewRepresentable {
                 node.simdOrientation = simd_quatf(angle: .pi, axis: SIMD3(1, 0, 0))
             }
         }
-        node.renderingOrder = 10
         return node
     }
 }
