@@ -34,6 +34,15 @@ final class VentSizeTextTests: XCTestCase {
         XCTAssertEqual(ReviewInspectorFormatter.hvacRows(hvac, locale: german).first { $0.label == "Size" }?.value, "61 × 25 cm")
     }
 
+    /// A damaged annotations.json can hold any finite size. The inspector's Size row made centimeters of 1e17 m, more
+    /// than a whole number holds, and stopped the app when the vent was selected in Review in 3D. The centimeters stop
+    /// at 10 km, as the size sheet's do.
+    func testAHugeStoredSizeStillShows() throws {
+        let hvac = try vent(width: 1e17, height: 0.25)
+        XCTAssertEqual(ReviewInspectorFormatter.hvacRows(hvac, locale: english).first { $0.label == "Size" }?.value, "1000000 × 25 cm")
+        XCTAssertEqual(VentSizeText.onScreen(widthMeters: -1e300, heightMeters: .nan), "-1000000 × 0 cm")
+    }
+
     private func vent(width: Double, height: Double) throws -> HVACAnnotation {
         HVACAnnotation(
             type: .supply, transform: try SpatialTransform(translation: SIMD3(0, 3, 0)),

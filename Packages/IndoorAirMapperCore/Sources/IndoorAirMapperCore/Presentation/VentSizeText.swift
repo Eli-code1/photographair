@@ -8,7 +8,11 @@ public enum VentSizeText {
         "\(centimeters(widthMeters)) × \(centimeters(heightMeters)) cm"
     }
 
+    /// A size from a damaged file stops at 10 km either way (`LengthSliderScale.largestCentimeters`), so it stays a
+    /// whole number; a size that isn't a number reads 0.
     private static func centimeters(_ meters: Double) -> Int {
-        Int((meters * 100).rounded())
+        guard !meters.isNaN else { return 0 }
+        let largest = Double(LengthSliderScale.largestCentimeters)
+        return Int(min(max((meters * 100).rounded(), -largest), largest))
     }
 }
