@@ -54,9 +54,8 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     private var pending: [Int: Pending] = [:]
     private var cellularAllowed = false
     private var networkOverride = false
-    /// The token and the cookie header of the whoami answer, for every POST. Nil until the first POST.
-    private var security: Security?
-    private var securityTask: Task<Security, Error>?
+    /// The token and the cookie header of the whoami answer, for every POST. Empty until the first POST.
+    private let security = SharedFetch<Security>()
     /// Task b101: what this run's PUTs showed, for a refused PUT (`PutRun`).
     private var run = PutRun()
 
@@ -249,22 +248,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
     /// The token of this run, fetched once; `renew` fetches a new one. Callers at the same time
     /// share one fetch.
     private func currentSecurity(renew: Bool = false) async throws -> Security {
-        let task: Task<Security, Error> = lock.withLock {
-            if renew { security = nil; securityTask = nil }
-            if let security { return Task { security } }
-            if let securityTask { return securityTask }
-            let task = Task { try await self.fetchSecurity() }
-            securityTask = task
-            return task
-        }
-        do {
-            let fetched = try await task.value
-            lock.withLock { if securityTask != nil { security = fetched; securityTask = nil } }
-            return fetched
-        } catch {
-            lock.withLock { securityTask = nil }
-            throw error
-        }
+        try await security.current(renew: renew) { try await self.fetchSecurity() }
     }
 
     private func fetchSecurity() async throws -> Security {
@@ -432,5 +416,34 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         }
         let response = task.response as? HTTPURLResponse
         waiting.continuation.resume(returning: Answer(status: response?.statusCode ?? 0, body: waiting.body, headers: response?.allHeaderFields ?? [:]))
+    }
+}
+
+/// One fetch of a value that callers at the same time share; `renew` starts a new one. Only the newest fetch's
+/// answer is kept: an older one that ends later, or fails, never replaces or drops it.
+final class SharedFetch<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value?
+    private var task: Task<Value, Error>?
+
+    init() {}
+
+    func current(renew: Bool, fetch: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        let task: Task<Value, Error> = lock.withLock {
+            if renew { value = nil; self.task = nil }
+            if let value { return Task { value } }
+            if let running = self.task { return running }
+            let started = Task { try await fetch() }
+            self.task = started
+            return started
+        }
+        do {
+            let fetched = try await task.value
+            lock.withLock { if self.task == task { value = fetched; self.task = nil } }
+            return fetched
+        } catch {
+            lock.withLock { if self.task == task { self.task = nil } }
+            throw error
+        }
     }
 }
