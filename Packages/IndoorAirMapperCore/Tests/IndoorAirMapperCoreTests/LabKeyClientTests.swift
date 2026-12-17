@@ -86,7 +86,7 @@ final class LabKeyClientTests: XCTestCase {
         Stub.reset()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
-        client = LabKeyClient(apiKey: "test-key-not-real", configuration: configuration)
+        client = LabKeyClient(baseURL: ExampleLab.baseURL, folderPath: ExampleLab.folderPath, apiKey: "test-key-not-real", configuration: configuration)
     }
 
     private func file(_ text: String) throws -> URL {
@@ -102,8 +102,8 @@ final class LabKeyClientTests: XCTestCase {
     private var looks: [Stub.Seen] { allSeen.filter { $0.request.httpMethod == "PROPFIND" } }
 
     func testTheAddressesOfTheFolder() {
-        XCTAssertEqual(client.webDAVURL(for: "devices/D/a.jpg").absoluteString, "https://dholk.primate.wisc.edu/_webdav/dho/projects/evirus/photographair/@files/devices/D/a.jpg")
-        XCTAssertEqual(client.insertRowsURL.absoluteString, "https://dholk.primate.wisc.edu/query/dho/projects/evirus/photographair/insertRows.api")
+        XCTAssertEqual(client.webDAVURL(for: "devices/D/a.jpg").absoluteString, "https://labkey.example.org/_webdav/lab/projects/example/photographair/@files/devices/D/a.jpg")
+        XCTAssertEqual(client.insertRowsURL.absoluteString, "https://labkey.example.org/query/lab/projects/example/photographair/insertRows.api")
     }
 
     /// Task 88: the background session failed on the first request against the real lab, an
@@ -182,7 +182,7 @@ final class LabKeyClientTests: XCTestCase {
         XCTAssertEqual(answer, .created)
         let seen = try XCTUnwrap(lastSeen)
         XCTAssertEqual(seen.request.httpMethod, "PUT")
-        XCTAssertEqual(seen.request.url?.absoluteString, "https://dholk.primate.wisc.edu/_webdav/dho/projects/evirus/photographair/@files/devices/D/projects/P/rooms/R/photos/abc.jpg")
+        XCTAssertEqual(seen.request.url?.absoluteString, "https://labkey.example.org/_webdav/lab/projects/example/photographair/@files/devices/D/projects/P/rooms/R/photos/abc.jpg")
         XCTAssertEqual(seen.request.value(forHTTPHeaderField: "apikey"), "test-key-not-real")
         XCTAssertEqual(seen.request.value(forHTTPHeaderField: "If-None-Match"), "*", "an existing name is refused, never replaced")
         XCTAssertEqual(seen.body, Data("picture bytes".utf8))
@@ -260,7 +260,7 @@ final class LabKeyClientTests: XCTestCase {
         XCTAssertEqual(whoamiCalls, 1, "one token for the run")
         let whoami = try XCTUnwrap(allSeen.first)
         XCTAssertEqual(whoami.request.httpMethod, "GET")
-        XCTAssertEqual(whoami.request.url?.absoluteString, "https://dholk.primate.wisc.edu/login/whoami.api")
+        XCTAssertEqual(whoami.request.url?.absoluteString, "https://labkey.example.org/login/whoami.api")
         XCTAssertEqual(whoami.request.value(forHTTPHeaderField: "apikey"), "test-key-not-real")
         XCTAssertEqual(posts.count, 2)
         for post in posts {

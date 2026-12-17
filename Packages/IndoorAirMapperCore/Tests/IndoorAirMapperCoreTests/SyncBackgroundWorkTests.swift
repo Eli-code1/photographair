@@ -246,7 +246,7 @@ final class SyncHandoffTests: XCTestCase {
     /// The request of a background upload: the PUT of the ordinary path, the key in its header,
     /// `If-None-Match: *`, and no token (a PUT needs none).
     func testTheBackgroundRequestIsTheOrdinaryPut() {
-        let client = LabKeyClient(apiKey: "test-key-not-real", configuration: .ephemeral)
+        let client = LabKeyClient(baseURL: ExampleLab.baseURL, folderPath: ExampleLab.folderPath, apiKey: "test-key-not-real", configuration: .ephemeral)
         let request = client.putRequest(to: "devices/D/a.usdz")
         XCTAssertEqual(request.httpMethod, "PUT")
         XCTAssertEqual(request.url, client.webDAVURL(for: "devices/D/a.usdz"))

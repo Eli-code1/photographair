@@ -22,7 +22,7 @@ final class SyncRunPutsTests: XCTestCase {
         Stub.reset()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
-        client = LabKeyClient(apiKey: "test-key-not-real", configuration: configuration)
+        client = LabKeyClient(baseURL: ExampleLab.baseURL, folderPath: ExampleLab.folderPath, apiKey: "test-key-not-real", configuration: configuration)
         lines = []
         consentAgain = 0
         ontologyAgain = 0

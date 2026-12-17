@@ -54,7 +54,7 @@ final class OntologyLabRecordSendTests: XCTestCase {
         gate = SyncSendGate(isOpen: true)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
-        client = LabKeyClient(apiKey: "test-key-not-real", configuration: configuration, gate: gate)
+        client = LabKeyClient(baseURL: ExampleLab.baseURL, folderPath: ExampleLab.folderPath, apiKey: "test-key-not-real", configuration: configuration, gate: gate)
         directory = try? SyncTestFixtures.temporaryDirectory("ontology")
     }
 
@@ -79,7 +79,7 @@ final class OntologyLabRecordSendTests: XCTestCase {
         XCTAssertEqual(seen.count, 1)
         let request = try XCTUnwrap(seen.first?.request)
         XCTAssertEqual(request.httpMethod, "PUT")
-        XCTAssertEqual(request.url?.path, "/_webdav/dho/projects/evirus/photographair/@files/devices/DEVICE-1/ontology/\(name)")
+        XCTAssertEqual(request.url?.path, "/_webdav/lab/projects/example/photographair/@files/devices/DEVICE-1/ontology/\(name)")
         XCTAssertEqual(request.value(forHTTPHeaderField: "If-None-Match"), "*")
         XCTAssertEqual(seen.first?.body, try OntologyTermsTests.shippedData, "the file as it ships, byte for byte")
         let record = SendRecord.load(fromDirectory: directory)

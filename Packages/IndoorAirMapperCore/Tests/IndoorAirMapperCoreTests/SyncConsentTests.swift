@@ -143,7 +143,7 @@ final class SyncSendGateTests: XCTestCase {
         Stub.reset()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
-        client = LabKeyClient(apiKey: "test-key-not-real", configuration: configuration, gate: gate)
+        client = LabKeyClient(baseURL: ExampleLab.baseURL, folderPath: ExampleLab.folderPath, apiKey: "test-key-not-real", configuration: configuration, gate: gate)
     }
 
     private var seen: Int { Stub.lock.withLock { Stub.seen.count } }

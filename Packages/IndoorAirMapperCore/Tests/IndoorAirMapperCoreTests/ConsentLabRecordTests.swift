@@ -112,7 +112,7 @@ final class ConsentLabRecordSendTests: XCTestCase {
         gate = SyncSendGate(isOpen: true)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
-        client = LabKeyClient(apiKey: "test-key-not-real", configuration: configuration, gate: gate)
+        client = LabKeyClient(baseURL: ExampleLab.baseURL, folderPath: ExampleLab.folderPath, apiKey: "test-key-not-real", configuration: configuration, gate: gate)
         directory = try? SyncTestFixtures.temporaryDirectory("consent")
     }
 
@@ -129,7 +129,7 @@ final class ConsentLabRecordSendTests: XCTestCase {
         XCTAssertEqual(seen.count, 1)
         let request = try XCTUnwrap(seen.first?.request)
         XCTAssertEqual(request.httpMethod, "PUT")
-        XCTAssertEqual(request.url?.path, "/_webdav/dho/projects/evirus/photographair/@files/devices/DEVICE-1/consent/consent-v2-20261115T093005Z.json")
+        XCTAssertEqual(request.url?.path, "/_webdav/lab/projects/example/photographair/@files/devices/DEVICE-1/consent/consent-v2-20261115T093005Z.json")
         XCTAssertEqual(request.value(forHTTPHeaderField: "If-None-Match"), "*")
         let expected = try XCTUnwrap(ConsentLabRecord.due(consent: ConsentRecord(policyVersion: 2, choice: .agreed, answeredAt: answeredAt), policyVersion: 2, deviceID: "DEVICE-1", appVersion: "0.2.0", appBuild: "87", record: SendRecord())).encoded()
         XCTAssertEqual(seen.first?.body, expected)

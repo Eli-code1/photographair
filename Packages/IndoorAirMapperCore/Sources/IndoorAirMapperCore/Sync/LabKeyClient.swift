@@ -174,7 +174,7 @@ public final class LabKeyClient: NSObject, URLSessionDataDelegate, URLSessionDow
         if putRun.keyNotAccepted { throw LabKeyError.keyNotAccepted(status: 403) }
     }
 
-    /// 2026-10-22, the controller's check against dholk: an account that may add but not replace (the
+    /// 2026-10-22, the controller's check against the lab's server: an account that may add but not replace (the
     /// Author role) gets 403 for a PUT on a name the lab already holds. So a 403 is looked up: when the
     /// file is there, it is "already there"; when it is not, the key really was refused. Task b101: the
     /// add-only key (Submitter) may not look, so the file waits (`PutRun`). A 401 is the key.
