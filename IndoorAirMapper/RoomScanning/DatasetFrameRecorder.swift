@@ -10,7 +10,7 @@ private struct DatasetImageHandoff: @unchecked Sendable {
     let pixelBuffer: CVPixelBuffer
 }
 
-/// Task 59, point 3: while the Diagnostics switch "Save scan pictures for the dataset" is on, a
+/// Task 59, point 3: while Settings, Research pictures, "Save scan pictures" is on, a
 /// scan saves one camera picture every 2 seconds into the room folder (`DatasetFrames`), at most
 /// 150, each with a sidecar of its time and the camera's pose. Nothing of the detection is drawn
 /// on them. The export leaves them out.

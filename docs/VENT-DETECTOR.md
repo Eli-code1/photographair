@@ -257,7 +257,7 @@ The pictures stay on the iPad until their room (or project) is deleted, also aft
 
 ## How to measure on real frames
 
-1. Check that "Save scan pictures for the dataset" is on (and, to compare in the app, "Trained vent detector"), and scan the rooms.
+1. Check that Settings, Research pictures, "Save scan pictures" is on (and, to compare in the app, "Trained vent detector" in Diagnostics, Developer), and scan the rooms.
 2. Pull the room folders from the iPad and copy each `dataset-frames/` out of the repository, and with it each `answered-pictures/` (task 62: the picture of every answered candidate, `<answerID>.jpg` with a sidecar of the answer, a labeled real crop).
    A tester without a cable sends them from Settings, Research pictures, "Share pictures for research" (task 71; moved there from Diagnostics in design batch E): one zip, `PhotographAir-pictures-<date>.zip`, with both folders, each room's annotations.json, room-geometry.json and hvac-candidates.json, and a manifest.json; unzip it and take the folders from `projects/<id>/rooms/<id>/`.
 3. Box the vents by hand in Create ML's annotation format (see `Scripts/VentDetector/train.swift`); a frame with no vent keeps an empty list. Note the look-alikes too, as the spikes did. (The six-shape model needed one of its six labels per box; the one-class model of build 93 on reads every box as a vent.)
