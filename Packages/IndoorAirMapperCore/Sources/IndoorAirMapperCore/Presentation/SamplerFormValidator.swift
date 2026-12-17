@@ -34,7 +34,7 @@ public enum SamplerFormIssue: Equatable, Sendable {
     case duplicateSamplerID(String)
 }
 
-/// The type picker: the lab's sampler models (the OOTA, designed by Ari Machtinger, since task 105),
+/// The type picker: the lab's sampler models (the OOTA, designed by a member of the lab, since task 105),
 /// or "Other" with the type typed in.
 public enum SamplerTypeChoice: String, CaseIterable, Sendable {
     case aerosolSense = "AerosolSense"
@@ -81,7 +81,7 @@ public enum SamplerFormValidator {
 
     /// `locale` is kept for callers; no field of the form is a number any more.
     /// Every issue blocks saving. A duplicate ID in the same room blocks too: two samplers with
-    /// one ID cannot be told apart in samplers.csv (field finding, room "Porch"). The same ID in
+    /// one ID cannot be told apart in samplers.csv (field finding, room "Room A"). The same ID in
     /// another room is fine; callers pass only the IDs of this room, without the edited sampler.
     public static func issues(for values: SamplerFormValues, existingSamplerIDs: [String], locale: Locale = .current) -> [SamplerFormIssue] {
         var issues: [SamplerFormIssue] = []

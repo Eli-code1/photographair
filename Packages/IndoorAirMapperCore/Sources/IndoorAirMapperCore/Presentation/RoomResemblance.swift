@@ -3,7 +3,7 @@ import Foundation
 /// Whether a new scan looks like the room it was started from.
 ///
 /// "Scan as New Room" makes a room named after the room the user came from. The app cannot
-/// know where the user stands when he scans. Found in the field: a scan named "Porch (rescan)"
+/// know where the user stands when they scan. Found in the field: a scan named "Room A (rescan)"
 /// holds the walls and the furniture of another room. So when the new scan differs clearly
 /// from the room it was started from, the completion screen asks.
 ///

@@ -117,7 +117,7 @@ final class HVACDetectorBoxPlacementTests: XCTestCase {
 
     // MARK: - A high wall grille
 
-    /// Mom's high return: its detector boxes landed on the ceiling, because the box's top corners
+    /// Room F's high return: its detector boxes landed on the ceiling, because the box's top corners
     /// hit the ceiling. Here: a 0.36 by 0.28 m grille whose top is 6 cm under the ceiling, seen from
     /// below at a slant with the iPad turned 25 degrees.
     func testAHighWallGrilleStaysOnItsWallNearItsTrueSize() throws {

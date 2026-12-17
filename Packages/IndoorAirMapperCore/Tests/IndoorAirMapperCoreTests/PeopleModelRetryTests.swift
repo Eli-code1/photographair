@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 102. Build 97 on Eli's iPad: the people model's load failed once, during the scan, and that was final for the
+/// Task 102. Build 97 on the owner's iPad: the people model's load failed once, during the scan, and that was final for the
 /// launch, so every picture became "couldn't check". A failed load is tried again when the camera stops, when a pass
 /// starts and when someone opens Review Pictures, three attempts in all, and never while a camera screen shows; the load
 /// and its practice wait for the camera to stop.

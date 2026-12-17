@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 105: the OOTA air sampler, designed by Ari Machtinger. A preset type in the picker, a simplified
+/// Task 105: the OOTA air sampler, designed by a member of the lab. A preset type in the picker, a simplified
 /// model whose size is provisional, and the same intake, support and facing rules as a type the app
 /// has no measurements of. What is not known yet is listed in docs/OOTA-SAMPLER.md.
 final class OOTASamplerTests: XCTestCase {
@@ -73,7 +73,7 @@ final class OOTASamplerTests: XCTestCase {
         }
     }
 
-    /// The lab's first OOTA test and Ari's research day poster (2026-11-25): the air goes in through the
+    /// The lab's first OOTA test and the designer's research day poster (2026-11-25): the air goes in through the
     /// round opening, through a filter inside the bright blue twist ring. The size stays provisional.
     func testTheFilterInTheRoundOpeningIsTheIntake() throws {
         let model = try oota()
@@ -97,7 +97,7 @@ final class OOTASamplerTests: XCTestCase {
     }
 
     /// 126 by 126 mm from the CAD rim edges; 70 mm deep, about 55 percent of the width, estimated from the
-    /// side views on Ari's poster and the first test photo (the earlier 142 mm added both shells' edges with
+    /// side views on the designer's poster and the first test photo (the earlier 142 mm added both shells' edges with
     /// no overlap). The front shell's 38 mm is a CAD edge. All provisional until a unit is measured.
     func testTheProvisionalSizeIs126By126By70() throws {
         XCTAssertEqual(SamplerCatalog.ootaFrontShellDepth, 0.038)

@@ -87,7 +87,7 @@ final class HVACCandidateRoomRulesTests: XCTestCase {
         XCTAssertEqual(try rules().verdict(for: lamp), .setAside(.notOnARoomSurface))
     }
 
-    /// His floor registers read a normal y of 0.37 to 0.66. Near the floor a measured normal that is
+    /// The owner's floor registers read a normal y of 0.37 to 0.66. Near the floor a measured normal that is
     /// not a plane fit through four corners is not trusted: the register lies on the floor and takes
     /// the floor's normal. Task b115: one measured at its corners is a slanted face (SlantedLowVentTests).
     func testAFloorRegisterSeenAtASlantIsOnTheFloorWithTheFloorsNormal() throws {

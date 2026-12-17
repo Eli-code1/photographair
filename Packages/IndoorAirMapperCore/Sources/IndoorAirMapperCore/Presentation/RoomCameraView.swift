@@ -5,7 +5,7 @@ import Foundation
 /// Measured on an iPad Pro: when the last camera view on the shared session is released, the
 /// session stops delivering frames within a second, with no callback. The app then finds
 /// "FRAMES STALLED", the position of the iPad in the room has to be confirmed again, and the
-/// user is asked to look around although he did nothing. So the view is kept by the session
+/// user is asked to look around although they did nothing. So the view is kept by the session
 /// manager for as long as the session holds the room. The annotation screen shows it and
 /// gives it back.
 ///

@@ -20,7 +20,7 @@ final class ProjectStoreTests: ProjectStoreTestCase {
     // MARK: Survives a restart (spec §113, §119)
 
     func testProjectListedByNewStoreInstanceWithEqualFields() async throws {
-        let project = try await makeStore().createProject(ProjectDraft(name: "Project A", site: "Site", investigator: "Eli", date: PersistenceFixtures.start, notes: "Notes"))
+        let project = try await makeStore().createProject(ProjectDraft(name: "Project A", site: "Site", investigator: "A. Researcher", date: PersistenceFixtures.start, notes: "Notes"))
 
         let reopened = try await makeStore().listProjects()
         XCTAssertEqual(reopened.map(\.project), [project])

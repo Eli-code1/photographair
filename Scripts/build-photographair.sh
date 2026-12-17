@@ -8,7 +8,7 @@
 #                                              for the check against the lab (docs/SYNC.md, -syncTestAgainstLab)
 #
 # Nothing is uploaded by this script. Uploading to TestFlight is a separate step
-# that the owner starts himself (the owner's release steps, kept off GitHub).
+# that the owner starts themself (the owner's release steps, kept off GitHub).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE="${1:-device}"

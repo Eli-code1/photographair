@@ -50,7 +50,7 @@ final class HVACPictureLookTests: XCTestCase {
         }
     }
 
-    /// His vents got window, structure, wood_processed, material, and machine.
+    /// The owner's vents got window, structure, wood_processed, material, and machine.
     func testLabelsHisVentsHadSayNothing() {
         for identifier in ["window", "structure", "wood_processed", "material", "machine", "musical_instrument", "guitar", "textile"] {
             XCTAssertEqual(HVACPictureLook.pointsAgainst([label(identifier, 0.9)]), 0, identifier)

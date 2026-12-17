@@ -163,7 +163,7 @@ final class PictureReviewUITests: XCTestCase {
         save("picture-review-notice-after-deselect-all")
     }
 
-    /// Task 102 (Eli, 2026-11-25): one button, as in Photos. Deselect All while any picture is marked to stay on this
+    /// Task 102 (the owner, 2026-11-25): one button, as in Photos. Deselect All while any picture is marked to stay on this
     /// iPad marks every one for sharing, the sign the check held included; Select All then
     /// keeps every one on this iPad; a single tap still changes one picture, and Done saves.
     func testSelectAllAndDeselectAllToggleEveryPicture() {

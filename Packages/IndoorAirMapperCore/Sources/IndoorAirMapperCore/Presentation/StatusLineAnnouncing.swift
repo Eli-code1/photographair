@@ -43,7 +43,7 @@ public struct StatusLineAnnouncing: Equatable, Sendable {
         return max(0, lastSpokenAt + Self.gapSeconds - now)
     }
 
-    /// Review 1 of task 141, m4: a line that asks the person to act (the iPad lost its place) or answers what he just did
+    /// Review 1 of task 141, m4: a line that asks the person to act (the iPad lost its place) or answers what they just did
     /// (a Place Here that found no top) went away, so it is new again the next time it shows.
     public mutating func went(_ line: String) {
         spokenAt[line] = nil

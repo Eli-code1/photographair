@@ -70,7 +70,7 @@ struct PictureReviewView: View {
                                 .font(.subheadline.weight(.medium))
                                 .accessibilityIdentifier("pictureReview.tally")
                             Spacer(minLength: 0)
-                            // Task 102 (Eli, 2026-11-25): one small button, as in Photos. Selected is "stays on this iPad".
+                            // Task 102 (the owner, 2026-11-25): one small button, as in Photos. Selected is "stays on this iPad".
                             let all = PictureReview.allButton(tiles: tiles.map(\.sha256), marks: marks)
                             Button(PictureReviewText.allButtonTitle(all)) { setAll(by: all) }
                                 .font(.subheadline)
@@ -117,7 +117,7 @@ struct PictureReviewView: View {
             }
             .task { await load() }
             // Task 88: the 5 seconds count from the listing, and the checks go on after them: their answers keep
-            // coming into the grid, and what they haven't finished shows as marked to upload (task 107). Task 102 (Eli, build 97: "if it
+            // coming into the grid, and what they haven't finished shows as marked to upload (task 107). Task 102 (the owner, build 97: "if it
             // doesn't load in 5 seconds then timeout and fail"): these are the only 5 seconds; nothing counts as not
             // checked before Review Pictures opens.
             .task(id: hasListedPictures) {

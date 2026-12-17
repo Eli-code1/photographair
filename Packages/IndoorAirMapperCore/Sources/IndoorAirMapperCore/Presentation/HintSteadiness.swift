@@ -1,6 +1,6 @@
 import Foundation
 
-/// Task 83 (Eli's scan of 2026-11-24: "Point the iPad at the walls on another side of the room too." was on screen
+/// Task 83 (the owner's scan of 2026-11-24: "Point the iPad at the walls on another side of the room too." was on screen
 /// for 0.26 s): a hint during the scan shows only once it has held for `appearAfterSeconds`, and then stays at least
 /// `stayAtLeastSeconds`, so every hint can be read and none flickers.
 public struct HintSteadiness: Equatable, Sendable {

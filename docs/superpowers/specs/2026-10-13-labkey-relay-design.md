@@ -170,7 +170,7 @@ No admin page on the relay (owner, 2026-10-13: "make sure all management of that
 
 ## The LabKey side
 
-Lists in the folder, made once (by the admin, or by the owner once he is folder admin), then filled by the relay:
+Lists in the folder, made once (by the admin, or by the owner once they are folder admin), then filled by the relay:
 
 | List | Key | Columns |
 |---|---|---|

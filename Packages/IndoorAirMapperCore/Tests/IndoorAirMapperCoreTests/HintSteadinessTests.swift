@@ -6,7 +6,7 @@ final class HintSteadinessTests: XCTestCase {
     func testAHintThatComesAndGoesInAMomentNeverShows() {
         var s = HintSteadiness()
         XCTAssertNil(s.shown(for: "Point the iPad at the walls on another side of the room too.", at: 8.0))
-        XCTAssertNil(s.shown(for: nil, at: 8.26), "it flashed for 0.26 s in Eli's scan")
+        XCTAssertNil(s.shown(for: nil, at: 8.26), "it flashed for 0.26 s in the owner's scan")
         XCTAssertNil(s.shown(for: nil, at: 10))
     }
 

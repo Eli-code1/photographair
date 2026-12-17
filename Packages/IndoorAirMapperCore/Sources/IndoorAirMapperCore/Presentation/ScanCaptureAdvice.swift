@@ -16,7 +16,7 @@ public enum ScanCaptureProblem: Equatable, Sendable {
 /// What is said during a capture, and what "Finish Room" still needs.
 ///
 /// Everything here can be known while the capture runs: how well the iPad knows its place, how long the capture
-/// has run, and what the samples taken so far cover. Task 109 (Eli: "please remove the keep scanning timer"): no
+/// has run, and what the samples taken so far cover. Task 109 (the owner: "please remove the keep scanning timer"): no
 /// minimum time locks "Finish Room" and nothing counts seconds; a tap that comes before the walls and the floor were
 /// seen asks first (`finishQuestion`). Whether the room model lines up with the
 /// camera can only be known after RoomPlan has made the model.
@@ -165,8 +165,8 @@ public extension ScanCaptureAdvice {
     /// What a tap on "Finish Room" asks first. Nil when it finishes right away.
     ///
     /// The button is never off for something that was hardly seen: a room can have no floor
-    /// in sight, and the user knows his room. But he is told before the capture ends, while
-    /// he can still do something about it, and he decides.
+    /// in sight, and the user knows their room. But they are told before the capture ends, while
+    /// they can still do something about it, and they decide.
     static func finishQuestion(for problems: [ScanCaptureProblem], troubleSeconds: TimeInterval = 0) -> ScanFinishQuestion? {
         guard isFinishAllowed(with: problems, troubleSeconds: troubleSeconds) else { return nil }
         let floor = problems.contains(.floorMissing)

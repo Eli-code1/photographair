@@ -1,6 +1,6 @@
 # The OOTA air sampler
 
-The OOTA is an air sampler designed by Ari Machtinger. Since task 105 it is a preset in the sampler
+The OOTA is an air sampler designed by a member of the lab. Since task 105 it is a preset in the sampler
 type picker, beside AerosolSense, Apollo and Other, and the app draws a simplified model of it. The air
 goes in through the filter in its round opening. Its size is estimated, not measured, and the design
 may keep changing, so the model is provisional. This page says what the app does with it, where the
@@ -19,7 +19,7 @@ show or say it: there the OOTA looks and reads exactly like the Apollo and the A
 | The first-test photo (shared in the lab) | 2026-06-30 | An older version: colors, how it stands. Its power cable came out of the right side; the poster has the jack on the front. |
 | The Onshape workspace "OOTA V1.1" | | Seen only by another assistant (another assistant's notes), not by us; its documents need a sign-in. The 126 mm rim and the 38 mm front shell edges come from those notes. |
 
-Nothing is copied from the poster or the photo into the repository. A "OOTA 2.0" mentioned in Slack was a
+Nothing is copied from the poster or the photo into the repository. A "OOTA 2.0" mentioned in the lab was a
 joke about a two-filter Apollo, not a new version.
 
 ## What the app does now
@@ -66,7 +66,7 @@ Every number is in
 
 | Part | As drawn | Source |
 |---|---|---|
-| Body | 126 by 126 mm, 70 mm deep | width and height from the CAD rim edges; **depth estimated from photos, not measured; confirm with Ari** (about 55 percent of the width in the side views; the earlier 142 mm added both shells' CAD edges with no overlap) |
+| Body | 126 by 126 mm, 70 mm deep | width and height from the CAD rim edges; **depth estimated from photos, not measured; confirm with the designer** (about 55 percent of the width in the side views; the earlier 142 mm added both shells' CAD edges with no overlap) |
 | Front shell | the front 38 mm, navy blue | 38 mm is a CAD edge; the color from the photo and the poster (red bodies exist too) |
 | Back half | white, with a dark 100 mm square mesh panel and a grid of light wires on its back | the color from the photo; the panel's size is a guess (the real one is recessed inside the rim) |
 | Twist ring | bright blue, 68 mm across, in about the middle of the front face, with three tabs a third of a turn apart | the photo and the poster; its size is a guess. The door-frame unit has a cream ring. |
@@ -80,7 +80,7 @@ of the front (turned sideways on the door-frame unit); they are left out, becaus
 lettering or logo. The 3D export draws the shells as solid blocks, as it does for every sampler; the ring,
 its tabs, the filter and the jack stand a millimeter or so proud of the face, so they show there too.
 
-## Open questions for Ari
+## Open questions for the designer
 
 Fill these in as data; each answer changes one place in the code, named in the last column.
 
@@ -88,7 +88,7 @@ Fill these in as data; each answer changes one place in the code, named in the l
 |---|---|---|
 | Which opening takes in room air | The round opening, through the filter in the twist ring (the poster) | done: the filter is the intake part |
 | Which way that opening faces when installed | Toward the room, standing on a table or on a bracket at the top of a door frame (the photo and the poster) | done: drawn as the front; Review in 3D draws a wall-hung one with its back on the wall |
-| Assembled size, above all the depth | not measured; depth estimated from photos (about 70 mm); confirm with Ari | `ootaProvisionalSize` in `SamplerCatalog+OOTA.swift`; then a `SamplerDimensions` entry |
+| Assembled size, above all the depth | not measured; depth estimated from photos (about 70 mm); confirm with the designer | `ootaProvisionalSize` in `SamplerCatalog+OOTA.swift`; then a `SamplerDimensions` entry |
 | Where the filter's middle is relative to the base and the back | not measured; drawn in the middle of the front face | `intakePoint` in `SamplerCatalog+OOTA.swift` and `SamplerMount.body` |
 | What it stands on in service, and whether it can go on a tripod | a table or a door-frame bracket seen so far; a tripod not known | `SamplerMount.body` and `PlacementGuidance.samplerTypesWithoutStand` |
 | Which way it should face for sampling (a rule like the Apollo's) | not known | a facing rule in `PlacementFacing` |

@@ -11,7 +11,7 @@ import Foundation
 public enum MessageKind: String, Sendable, CaseIterable {
     /// Nothing can go on without the user.
     case mustAct
-    /// Going on is fine, and the user would want to know before he does.
+    /// Going on is fine, and the user would want to know before they do.
     case shouldKnow
     /// Everything else.
     case information
@@ -577,7 +577,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .scanNothingFound: return [ScanRules.emptyScanWarning]
         case .scanModelFileNotCreated: return [ScanRules.modelFileWarning]
         case .scanOtherRoomQuestion:
-            return [RoomResemblance.question(originalName: "Porch"), RoomResemblance.sameRoomTitle, RoomResemblance.anotherRoomTitle,
+            return [RoomResemblance.question(originalName: "Room A"), RoomResemblance.sameRoomTitle, RoomResemblance.anotherRoomTitle,
                     RoomResemblance.nameNotUsableMessage]
         case .scanAgainReplaces: return [ScanRules.scanAgainNote(canCheckPosition: true), ScanRules.scanAgainNote(canCheckPosition: false)]
         case .scanReplacesTheScanBefore: return [ScanRules.replacesScanNote]
@@ -749,7 +749,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
         case .roomCO2MorePeople: return [AirExchangeText.morePeopleLine]
         case .roomCO2SensorPlacement: return MonitorPlacementCheck.Advice.allCases.compactMap(AirExchangeText.placementLine)
         case .roomCO2ReadingElsewhere:
-            return [CO2SessionText.sensorStillReading(inRooms: ["D893"]), CO2SessionText.sensorStillReading(inRooms: ["D893", "A882"]),
+            return [CO2SessionText.sensorStillReading(inRooms: ["Room 101"]), CO2SessionText.sensorStillReading(inRooms: ["Room 101", "Room 102"]),
                     CO2SessionText.stopElsewhereAndStartHere(rooms: 1), CO2SessionText.stopElsewhereAndStartHere(rooms: 2), CO2SessionText.chooseWhereItSitsFirst]
         case .annotateSavedMapMayBeOff: return [SavedMapAdvice.line, RoomFirstButtonRule.scanAgainTitle, SavedMapAdvice.scanAsNewRoomTitle]
 
@@ -931,7 +931,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 public extension ScanCaptureAdvice {
     /// What the capture screen says now, with its kind. Only a place that is lost is
     /// urgent: nothing is captured until the iPad has found it again. Everything else is a
-    /// hint that the user acts on while he scans.
+    /// hint that the user acts on while they scan.
     static func notice(for problems: [ScanCaptureProblem]) -> (text: String, kind: MessageKind)? {
         guard let text = warning(for: problems) else { return nil }
         return (text, problems.first == .positionLost ? AppMessage.capturePlaceLost.kind : AppMessage.captureHardlySeen.kind)
@@ -967,7 +967,7 @@ public extension ExportChecklistRowStyle {
 }
 
 public extension SystemStatusRow {
-    /// Nil for a row that is fine. Low storage is what the user would want to know before he
+    /// Nil for a row that is fine. Low storage is what the user would want to know before they
     /// scans. A camera that was not asked for yet is asked for by the app itself.
     var messageKind: MessageKind? {
         switch level {

@@ -10,7 +10,7 @@ public struct VentDirectionForm: Equatable, Sendable {
     private let original: VentDirectionStoredValues
     private let originalSelection: VentDirectionSelection
     /// The choice read from a measured normal that leans away from its surface, nil otherwise.
-    /// Cleared once the person picks, even the same choice: it is then his choice.
+    /// Cleared once the person picks, even the same choice: it is then their choice.
     private var measuredSelection: VentDirectionSelection?
 
     public init(frame: VentDirectionFrame, stored: VentDirectionStoredValues, measuredDirection: SIMD3<Float>? = nil) {

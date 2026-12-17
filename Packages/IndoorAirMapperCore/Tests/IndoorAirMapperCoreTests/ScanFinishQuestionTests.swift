@@ -3,7 +3,7 @@ import XCTest
 
 /// The scan says during the scan what it needs, and the user decides.
 ///
-/// From the owner's scan of the room "Guest": the floor was seen too little, the capture
+/// From the owner's scan of room B: the floor was seen too little, the capture
 /// screen said nothing, "Finish Room" went through, and the completion screen called the scan
 /// suspect. And the recording had no line about the warnings of that capture at all.
 final class ScanFinishQuestionTests: XCTestCase {

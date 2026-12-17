@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 68 (review C, finding 7 and Q6): the airflow picture of "Mom" makes sense. A chair between a floor
+/// Task 68 (review C, finding 7 and Q6): the airflow picture of room F makes sense. A chair between a floor
 /// register and half the room no longer marks that half "Not estimated here", and the register at the foot of a
 /// wall throws its air up and then into the room instead of as a flat sheet up the wall.
 final class AirflowMomRoomTests: XCTestCase {

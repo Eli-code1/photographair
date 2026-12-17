@@ -42,7 +42,7 @@ class ProjectStoringConformanceTests: XCTestCase {
 
     func testCreatedProjectIsListedWithEqualFields() async throws {
         let store = try makeStore()
-        let draft = ProjectDraft(name: "  Project A ", site: "Engineering Hall", investigator: "E. O'Connor", date: PersistenceFixtures.start, notes: "Line one\nLine two, \"quoted\"")
+        let draft = ProjectDraft(name: "  Project A ", site: "Engineering Hall", investigator: "J. D'Example", date: PersistenceFixtures.start, notes: "Line one\nLine two, \"quoted\"")
         let project = try await store.createProject(draft)
 
         XCTAssertEqual(project.name, "Project A")

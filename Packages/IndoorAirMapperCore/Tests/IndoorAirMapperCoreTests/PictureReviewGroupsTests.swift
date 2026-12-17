@@ -67,7 +67,7 @@ final class PictureReviewGroupsTests: XCTestCase {
         }
     }
 
-    /// Task b119: Eli, build 91: pictures answered Not a Vent show under Scan pictures, not as vents.
+    /// Task b119: the owner, build 91: pictures answered Not a Vent show under Scan pictures, not as vents.
     func testAPictureAnsweredNotAVentShowsWithTheScanPictures() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("b119-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

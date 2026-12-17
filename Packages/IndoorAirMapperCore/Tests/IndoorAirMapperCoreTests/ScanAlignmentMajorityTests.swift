@@ -4,7 +4,7 @@ import simd
 
 /// What must agree for "aligned", and what an older result is worth today.
 ///
-/// From the field, room "Porch (rescan)": verdict "aligned" with 9 of 34 wall samples agreeing
+/// From the field, room "Room A (rescan)": verdict "aligned" with 9 of 34 wall samples agreeing
 /// and a median distance of 0.997 m. A median of one meter between what the camera sees and
 /// the room model cannot be aligned. The rule "at least 10 percent and at least 5" let it pass.
 final class ScanAlignmentMajorityTests: XCTestCase {
@@ -69,7 +69,7 @@ final class ScanAlignmentMajorityTests: XCTestCase {
 
     // MARK: - The numbers from the field
 
-    func testTheResultOfThePorchWouldNotPassToday() throws {
+    func testTheResultOfRoomAWouldNotPassToday() throws {
         // As the file of the older build has it: no floor, no directions, no sources.
         let json = Data(#"{"sampleCount":34,"agreeingCount":9,"ignoredSampleCount":0,"medianDistanceMeters":0.997,"verdict":"aligned"}"#.utf8)
         let stored = try JSONDecoder().decode(ScanAlignmentResult.self, from: json)
@@ -78,7 +78,7 @@ final class ScanAlignmentMajorityTests: XCTestCase {
         XCTAssertEqual(ScanAlignmentCheck.verdictToday(of: stored), .suspect)
     }
 
-    func testSamplesLikeThoseOfThePorchAreSuspectToday() {
+    func testSamplesLikeThoseOfRoomAAreSuspectToday() {
         // 9 of 34 on their walls, the rest a meter off.
         let model = classroom()
         let all = walls(model)

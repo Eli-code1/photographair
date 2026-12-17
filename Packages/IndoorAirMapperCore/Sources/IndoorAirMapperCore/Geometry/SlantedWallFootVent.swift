@@ -19,7 +19,7 @@ import simd
 /// - when its size is known, the grille as measured (slanted, with its width and height) lies wholly in the room: no
 ///   corner behind the wall or under the floor. A face that slants out of a wall stands in front of it, while a grille
 ///   flush with the wall or lying on the floor that reads a lean would reach through it (the owner's low return behind
-///   his futon, 0.002 m off its wall and reading 19.5 degrees up, task 67).
+///   the owner's futon, 0.002 m off its wall and reading 19.5 degrees up, task 67).
 public enum SlantedWallFootVent {
     /// The grille as measured: its pose (local X along the width, local Y along the height) and its sides.
     public struct Plate: Sendable {

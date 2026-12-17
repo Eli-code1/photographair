@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 85 (Eli's scan with build 96, 2026-11-24): a poster and a framed picture were outlined during the scan although
+/// Task 85 (the owner's scan with build 96, 2026-11-24): a poster and a framed picture were outlined during the scan although
 /// the vent model never saw them. Apple's rectangle search finds anything rectangular; until build 88 the MobileCLIP
 /// look had to agree before a rectangle was outlined, and since the look went nothing took its place. Now the vent
 /// model has to agree: without a look, a candidate is outlined during the scan only when the model saw it at least

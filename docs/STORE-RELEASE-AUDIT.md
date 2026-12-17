@@ -78,9 +78,9 @@ sitting fully on its top at the suggested facing, and grids bounded for rooms sa
 | Final unsigned iOS Release compile | BuildQueue `8x90ijlve` succeeded for `93dedc3c` with lab sync disabled. |
 | Grid review verification | BuildQueue `8x971z7wg` ran 69 focused approval and research share tests with no failures on the grid behavior at `8d466af0`. |
 | Focused iPad verification | BuildQueue `8x972gob8` passed five tests on the Studio's iOS 27.2 iPad simulator. They cover direct grid marks, optional preview, saving untouched marks with Done, the project reminder, and location after finished and cancelled scans. The tested app and UI test checkpoint is `aa2cb391`. |
-| LabKey system receipts | Claude's read-only review of the earlier live validation records found HTTP 201 Created for uploads with the app's current account. The proposed add-only account still needs its own validation. |
+| LabKey system receipts | A read-only review of the earlier live validation records found HTTP 201 Created for uploads with the app's current account. The proposed add-only account still needs its own validation. |
 
-Claude leads release integration from its separate checkout. Its test refinement at `d381db59` is included in its test-only follow-up at `76d6bed6`, which turns unexpected skips into failures during release checks. Its skip-aware package run completed 4,582 tests with no failures. The trial merge found overlapping changes in `CO2SessionTests.swift`. Keep the future-schema regression when resolving that conflict. Verify the merged package and screen suites, then rerun `PictureReviewUITests.testCheckPicturesOpensWithTheMarksAlreadyOn` alone if the parallel run times out.
+The release controller works from a separate checkout. Its test refinement at `d381db59` is included in its test-only follow-up at `76d6bed6`, which turns unexpected skips into failures during release checks. Its skip-aware package run completed 4,582 tests with no failures. The trial merge found overlapping changes in `CO2SessionTests.swift`. Keep the future-schema regression when resolving that conflict. Verify the merged package and screen suites, then rerun `PictureReviewUITests.testCheckPicturesOpensWithTheMarksAlreadyOn` alone if the parallel run times out.
 
 ## Public submission gates
 

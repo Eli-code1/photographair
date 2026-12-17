@@ -3,7 +3,7 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// Task 68, point 2: "A return or exhaust is close to this supply" counts the straight distance, height
-/// included. Close means within 1.5 m. In "Mom" the return is 2.15 m above the floor register and 1.38 m from it
+/// included. Close means within 1.5 m. In room F the return is 2.15 m above the floor register and 1.38 m from it
 /// seen from above, so it is not close.
 final class AirflowShortWayTests: XCTestCase {
     private func notes(_ hvac: [HVACAnnotation]) throws -> [AirflowVentNoteKind] {

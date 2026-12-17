@@ -1,8 +1,8 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 89 (Eli's build 96 scan, 2026-11-24: "there were SOOOO many vent popups that I rejected in post"; then
-/// "Seems like maybe we ought to just ditch or deprecate the rectangle finder here?"): of the 7 he rejected after the
+/// Task 89 (the owner's build 96 scan, 2026-11-24: "there were SOOOO many vent popups that I rejected in post"; then
+/// "Seems like maybe we ought to just ditch or deprecate the rectangle finder here?"): of the 7 they rejected after the
 /// scan, 5 came from Apple's rectangle search alone and 1 more the vent model saw once. The rectangle search stays as
 /// a ruler (corners, size, slant of what the vent model finds) but finds nothing by itself: after the scan only what
 /// the vent model saw at least twice is offered, plus whatever was tapped during the scan.

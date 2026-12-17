@@ -81,7 +81,7 @@ final class BackgroundLoadTests: XCTestCase {
         XCTAssertEqual(calls.value, 1)
     }
 
-    /// Task 102: on Eli's iPad the people model's load failed once (its practice ran on leftover memory) and that was
+    /// Task 102: on the owner's iPad the people model's load failed once (its practice ran on leftover memory) and that was
     /// final for the launch. Its owner may now try again, up to a limit, so it never loops.
     func testAFailedLoadCanBeTriedAgainUpToALimit() {
         let calls = Counter()

@@ -2,7 +2,7 @@ import Foundation
 import simd
 @testable import IndoorAirMapperCore
 
-/// A made-up room shaped like the owner's room "Frog" (task 34), built by hand so his data never enters the
+/// A made-up room shaped like room A of the owner's (task 34), built by hand so their data never enters the
 /// repository. Seen from above: the main room spans x -3...2.2 and z 0...3.9. The alcove spans x 0.3...2.2 and
 /// z -1.2...0, closed at the back (z -1.2), at the left (x 0.3), and at the right (x 2.2, the main room's right
 /// wall), open to the main room at z 0. A desk on legs fills the alcove against its back wall, a chair stands in

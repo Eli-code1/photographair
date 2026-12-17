@@ -35,7 +35,7 @@ public enum ScanRules {
 
     /// What a new scan in place renews (task 91, audit C2): the vents tapped during the scan being replaced, with their
     /// pictures. Since build 96 a tapped vent is saved the moment the scan-finished screen loads, in the coordinates of
-    /// that scan. Eli: "redo vents but make sure the user knows that they've been renewed". Ask `canRescanInPlace` of
+    /// that scan. The owner: "redo vents but make sure the user knows that they've been renewed". Ask `canRescanInPlace` of
     /// `remaining`: a vent placed by hand, one saved from a list (the Vent button, Review in 3D), one tapped in an
     /// earlier scan, or anything else placed still sends the room to Scan as New Room.
     public struct RescanRenewal: Equatable, Sendable {

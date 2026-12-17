@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 109 (Eli: "please remove the keep scanning timer"): the scan no longer counts down "Keep scanning: 11 s",
+/// Task 109 (the owner: "please remove the keep scanning timer"): the scan no longer counts down "Keep scanning: 11 s",
 /// and Finish Room is not locked for a minimum time. What protects a scan that is too short stays: the hint of what
 /// is still missing, and the question when Finish Room is tapped before the walls and the floor were seen.
 final class ScanWithoutTimerTests: XCTestCase {

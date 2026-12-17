@@ -160,7 +160,7 @@ public enum VentHighlightPlanner {
         return highlights.indices.filter { chosen.contains($0) }.map { highlights[$0] }
     }
 
-    /// Task 82 (Eli, 2026-11-24: "prevent overlapping boundary boxes, just show one"): outlines on the same spot in
+    /// Task 82 (the owner, 2026-11-24: "prevent overlapping boundary boxes, just show one"): outlines on the same spot in
     /// the picture are drawn once. Kept first: a marked one, then a sure one before a likely one, then the bigger one
     /// (the whole vent rather than a slat of it). The kept ones stay in the order they came in.
     /// Review of task 115, S2: one brought up by taps comes right after a marked one.

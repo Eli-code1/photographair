@@ -24,7 +24,7 @@ enum SyncTestFixtures {
     }
 
     static func project() -> Project {
-        Project(id: projectID, name: "Engineering", site: "Madison", investigator: "Eli", date: day, notes: "first visit", roomIDs: [roomID], createdAt: day, updatedAt: day)
+        Project(id: projectID, name: "Engineering", site: "Madison", investigator: "A. Researcher", date: day, notes: "first visit", roomIDs: [roomID], createdAt: day, updatedAt: day)
     }
 
     static func room() -> RoomRecord {

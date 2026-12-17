@@ -2,7 +2,7 @@ import Foundation
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 68: the room "Mom" of review C (Q6), rebuilt from the numbers of its scan, rounded to a tenth of a
+/// Task 68: room F of review C (Q6), rebuilt from the numbers of its scan, rounded to a tenth of a
 /// millimeter. An L of about 7.1 by 4.0 m with the corner x > 1.15, z > -1.0 cut out, the floor at y = -1.207 and
 /// walls 2.43 m high. A massage chair that RoomPlan calls a sofa stands at (0.61, -0.58). The supply is a floor
 /// register 0.27 by 0.16 m at (2.09, -1.05), 0.09 m above the floor and 4 cm from the wall z = -1.01; the return

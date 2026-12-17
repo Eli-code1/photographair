@@ -1,7 +1,7 @@
 import Foundation
 
-/// Task 89 (Eli's build 96 scan, 2026-11-24: "there were SOOOO many vent popups that I rejected in post"; then
-/// "Seems like maybe we ought to just ditch or deprecate the rectangle finder here?"): of the 7 he rejected after the
+/// Task 89 (the owner's build 96 scan, 2026-11-24: "there were SOOOO many vent popups that I rejected in post"; then
+/// "Seems like maybe we ought to just ditch or deprecate the rectangle finder here?"): of the 7 they rejected after the
 /// scan, 5 came from Apple's rectangle search alone and 1 more the vent model saw once. Apple's rectangle search stays
 /// as a ruler (the corners, size and slant of what the vent model finds) but finds nothing by itself: after the scan
 /// the list offers only what the vent model saw at least `HVACLikelyCandidateConstants.minimumModelSightingsForOutline`

@@ -109,7 +109,7 @@ struct HVACCandidateReviewView: View {
             List {
                 if model.alignmentWarningIsShown {
                     Section {
-                        // What the user should know before he confirms: a calm line (task 39).
+                        // What the user should know before they confirm: a calm line (task 39).
                         Text(HVACCandidateText.alignmentWarning)
                             .accessibilityIdentifier("hvacReview.alignmentWarning")
                             .plainLine()

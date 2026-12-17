@@ -4,7 +4,7 @@ import XCTest
 
 /// Task 94 review, finding 1 (SYNC-17): Done set a book it couldn't decode aside and started an empty one, so every
 /// "stays" in it was gone. The picture came back as "Will upload to LabKey", and a later Done with no tap on it sent it.
-/// Eli's rule: a "stays" is never undone. Now the "stays" decisions, and their taps, go into the new book, and a book
+/// The owner's rule: a "stays" is never undone. Now the "stays" decisions, and their taps, go into the new book, and a book
 /// that can't be read just now (the file itself) is never set aside.
 final class SetAsideBookTests: XCTestCase {
     private func room(_ name: String, book: String) throws -> URL {

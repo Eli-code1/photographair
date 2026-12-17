@@ -72,7 +72,7 @@ public struct VentFormSize: Equatable, Sendable {
 
     public var linkTitle: String { isOpen ? VentFormText.done : VentFormText.change }
 
-    /// The person's sliders count once he moved them, or always when nothing was measured.
+    /// The person's sliders count once they moved them, or always when nothing was measured.
     private var usesEntered: Bool { measured == nil || entered.isEdited }
 
     public var value: String {

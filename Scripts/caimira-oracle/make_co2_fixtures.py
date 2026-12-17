@@ -3,7 +3,7 @@
 The CO2 fit oracle: runs the real caimira package's CO2DataModel on made up CO2 curves and writes what
 it finds as JSON fixtures for the Swift port's tests. Run from the repository root:
 
-    /Users/eli/Downloads/roomMapper-tools/caimira-venv/bin/python -I Scripts/caimira-oracle/make_co2_fixtures.py
+    <tools folder>/caimira-venv/bin/python -I Scripts/caimira-oracle/make_co2_fixtures.py
 
 Every curve here is synthetic: a known exhalation rate and known air changes, with a little seeded noise.
 No measured room is in here (the owner's rooms are a test set only).

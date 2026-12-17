@@ -6,7 +6,7 @@ import simd
 /// from a ceiling supply and turn back up into a return 0.6 m away; air does not move like that, a return draws
 /// only from about one grille width (the literature check).
 final class AirflowNoPathToReturnTests: XCTestCase {
-    /// Like the owner's "Huddle": a long ceiling supply and a long ceiling return 0.6 m apart.
+    /// Like room D of the owner's: a long ceiling supply and a long ceiling return 0.6 m apart.
     static func huddleLikeVents() throws -> [HVACAnnotation] {
         var supply = try AirflowTestRooms.vent(.supply, at: SIMD3(0, 2.99, 0), pattern: .downward)
         supply.widthMeters = 1.1

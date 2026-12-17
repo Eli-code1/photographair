@@ -18,7 +18,7 @@ final class PositionCheckFloorTests: XCTestCase {
         try JSONDecoder().decode(ScanAlignmentResult.self, from: Data(json.utf8))
     }
 
-    /// The file of his scan of the room "Example".
+    /// The file of the owner's scan of the room "Example".
     private func example() throws -> ScanAlignmentResult {
         try stored(#"""
         {"agreeingCount":892,"anchorSampleCount":0,"depthSampleCount":2477,"directions":[
@@ -33,7 +33,7 @@ final class PositionCheckFloorTests: XCTestCase {
         """#)
     }
 
-    /// The file of his scan of the room "Guest": 7 samples of the floor.
+    /// The file of the owner's scan of room B: 7 samples of the floor.
     private func guest() throws -> ScanAlignmentResult {
         try stored(#"""
         {"agreeingCount":2094,"anchorSampleCount":0,"depthSampleCount":3968,"directions":[
@@ -51,8 +51,8 @@ final class PositionCheckFloorTests: XCTestCase {
         return geometry
     }
 
-    /// The wall directions of the test room are not the ones of his room, so the shares of
-    /// his scan do not apply to them. What is tested here is the floor.
+    /// The wall directions of the test room are not the ones of that room, so the shares of
+    /// that scan do not apply to them. What is tested here is the floor.
     private func rule(after scan: ScanAlignmentResult) -> ScanAlignmentRule {
         var rule = ScanAlignmentRule.forThePositionCheck(after: scan)
         rule.directionShares = []
@@ -155,7 +155,7 @@ final class PositionCheckFloorTests: XCTestCase {
     }
 
     func testAfterAScanWhoseFloorReadBadlyTheLimitIsWider() throws {
-        // The two scans of his room gave 0.202 and 0.357: readings of that floor differ by
+        // The two scans of that room gave 0.202 and 0.357: readings of that floor differ by
         // 0.155 m from scan to scan. So the limit is 0.20 m there.
         let scan = try example()
         XCTAssertTrue(check(floorAt: -0.357 + 0.155, after: scan).passes)

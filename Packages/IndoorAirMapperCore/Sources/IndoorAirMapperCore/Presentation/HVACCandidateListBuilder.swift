@@ -301,7 +301,7 @@ public enum HVACCandidateText {
         "\(lessLikelySection) (\(count))"
     }
 
-    /// Design A (review D, I4): what the user decides, in his words.
+    /// Design A (review D, I4): what the user decides, in their words.
     public static let ventButton = "Vent"
     public static let notAVentButton = "Not a Vent"
 
@@ -345,7 +345,7 @@ public enum HVACCandidateText {
     }
 
     /// Task b120: a down-facing one the scorer can't put on the ceiling (a register on a duct, 0.44 m under the
-    /// ceiling in Eli's build 92 test) is "Under the ceiling", not "Location unknown". Display only: the saved
+    /// ceiling in the owner's build 92 test) is "Under the ceiling", not "Location unknown". Display only: the saved
     /// surface context stays unknown.
     public static let underCeiling = "Under the ceiling"
 

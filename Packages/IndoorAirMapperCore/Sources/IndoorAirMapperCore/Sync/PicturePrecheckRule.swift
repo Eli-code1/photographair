@@ -58,7 +58,7 @@ public enum PicturePrecheckRule {
         order(left, waitedFor: waitedFor).first
     }
 
-    /// Review A: the longest a pass waits for the people model's first load, the same as a check waits. Task 102 (Eli,
+    /// Review A: the longest a pass waits for the people model's first load, the same as a check waits. Task 102 (the owner,
     /// build 97: "It should check, not do a timeout until it's open"): after it the pictures are still being checked,
     /// never "couldn't check"; the pass leaves them for the next one, which starts when the model is there. Only a model
     /// the iPad gave up on counts as unavailable (`peopleModelGaveUp`).
@@ -116,7 +116,7 @@ public enum PicturePrecheckRule {
         !cameraRuns
     }
 
-    /// Task 102. Build 97 on Eli's iPad: the people model's load failed once and that was final for the launch, so every
+    /// Task 102. Build 97 on the owner's iPad: the people model's load failed once and that was final for the launch, so every
     /// picture became "couldn't check". A failed load is tried again at these moments.
     public enum PeopleModelMoment: String, CaseIterable, Sendable {
         case cameraStopped, passStarts, reviewPicturesOpened
@@ -170,7 +170,7 @@ public enum PicturePrecheckRule {
 
 /// Task 102, review must-fix 1: how long a pass has waited for the people model, without the time a camera screen showed.
 /// The model's practice holds while the camera runs (`CameraOffGate`), so a scan of a few minutes must not use up the
-/// longest wait: in Eli's build 97 flow it did, and Review Pictures then said "didn't finish checking" the moment it opened.
+/// longest wait: in the owner's build 97 flow it did, and Review Pictures then said "didn't finish checking" the moment it opened.
 /// Second review minor 2: nor the time the app spent in the background (`AwayTime`), when the load is held too.
 /// Second review minor 3: each load has its own wait; when the count of loads changes, the clock starts again.
 public struct ModelWaitClock: Sendable {

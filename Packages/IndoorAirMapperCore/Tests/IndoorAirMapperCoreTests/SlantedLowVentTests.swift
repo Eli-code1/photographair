@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task b115 (the owner, 2026-11-19, of a supply he kept that Review in 3D laid flat on the floor: "Its kinda on the
+/// Task b115 (the owner, 2026-11-19, of a supply they kept that Review in 3D laid flat on the floor: "Its kinda on the
 /// wall at a slant, look at the picture carefully"). A vent low on a wall whose face slants back from it (a kick box,
 /// a heater cover) is saved on that wall's foot at its measured slant, when the slant comes from a plane fit through
 /// four corners. A floor register stays flat on the floor, as before.
@@ -330,7 +330,7 @@ final class SlantedLowVentTests: XCTestCase {
 
     // MARK: Fix round 2 (the review): the four-corner sightings must agree
 
-    /// The review's case, from the Testtttt register of review C (57C004EE, numbers moved into the made-up room): a
+    /// The review's case, from a register of review C (numbers moved into the made-up room): a
     /// register lying on the floor against the wall, measured 0.32 by 0.07 m, 0.075 m above the floor, 0.012 m from
     /// the wall, reading half up. Its four-corner fits caught the wall, so every view read another lean: here from 10 to
     /// 60 degrees up, which agree to about 0.956, less than the cosine of 15 degrees (0.966).

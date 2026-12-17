@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 102, review must-fix 1. Eli's own build 97 flow: launch, a scan 22 seconds later that runs a few minutes, then
+/// Task 102, review must-fix 1. The owner's own build 97 flow: launch, a scan 22 seconds later that runs a few minutes, then
 /// Check Pictures. The pass's 120 second wait for the people model kept counting while the camera gate held the model's
 /// practice, so after the scan every check answered at once that the model was missing, and Review Pictures showed
 /// "didn't finish checking" the moment it opened instead of after 5 seconds. Time a camera screen shows never counts,

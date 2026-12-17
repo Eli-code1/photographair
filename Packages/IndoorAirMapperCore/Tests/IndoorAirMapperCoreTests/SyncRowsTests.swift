@@ -145,7 +145,7 @@ final class SyncRowsTests: XCTestCase {
         XCTAssertEqual(value(project, "projectID") as? String, SyncTestFixtures.projectID.uuidString)
         XCTAssertEqual(value(project, "name") as? String, "Engineering")
         XCTAssertEqual(value(project, "site") as? String, "Madison")
-        XCTAssertEqual(value(project, "investigator") as? String, "Eli")
+        XCTAssertEqual(value(project, "investigator") as? String, "A. Researcher")
         XCTAssertEqual(value(project, "date") as? String, "2026-10-14T00:00:00Z")
         XCTAssertEqual(value(project, "notes") as? String, "first visit")
         XCTAssertEqual(value(project, "sentAt") as? String, "2026-10-14T00:00:00Z")

@@ -240,7 +240,7 @@ not from the lab's manual.
      tops only, never for the floor, and only down to an intake 0.40 m above the floor (sure:
      low). Such a spot is shown as "Best available spot" and its weakness comes first: "Lower
      than breathing height. A tripod or a higher table would be better." The owner's rooms have
-     coffee tables about 0.5 m high, and his words were "if we dont have tripods table is a
+     coffee tables about 0.5 m high, and their words were "if we dont have tripods table is a
      suitable alternative". If no furniture top is left, the result says: "No table or shelf at
      a usable height was found, so without a tripod the sampler would stand on the floor, below
      breathing height."
@@ -494,7 +494,7 @@ The design is the guide's design note. Leading with the room, not with words:
 The rules are in the package: `MonitorPlacementTarget` (the point with the most room on a patch, Another Spot's
 order), `SensorSpotGuide` (the path, look ahead, the arrow's aim), `GuideRibbon` (the strip), `EdgePointer` (the
 arrow), `CO2GuidePhase` (the phases and the line), `GuideRing`, `SensorGhost`; the numbers in `CO2GuideConstants`.
-Eli's two open questions are one line each there: Another Spot goes to the next best spot
+The owner's two open questions are one line each there: Another Spot goes to the next best spot
 (`anotherSpotOrder`), and no sound in this version (`playsSounds`). Review fixes: `CO2GuideTargeting` (which spot,
 Another Spot never undone by an aim still on the old spot, shown only when it goes somewhere), `SensorSpotWaySearch`
 (no search again from where no way was found), `GuideFloor` (the floor the strip lies on). A room with no spot at all
@@ -506,7 +506,7 @@ The owner tried build 99: "the chevron arrows, while cool, seem to be kind of fl
 themselves off, and can understand contextually how to get around in a space"; "there's like a green circle in the
 thing. I don't understand what that is. And then in like under the circle, it's like transparent"; no green spot
 hanging off the table; and "something bigger that really clues someone in, like this is, you need to look this way".
-His flight log showed the way made again every second with a new length and new corners, and ways of 0.08 and 0.20 m.
+Their flight log showed the way made again every second with a new length and new corners, and ways of 0.08 and 0.20 m.
 
 | What | Build 99 | Task 116 |
 |---|---|---|

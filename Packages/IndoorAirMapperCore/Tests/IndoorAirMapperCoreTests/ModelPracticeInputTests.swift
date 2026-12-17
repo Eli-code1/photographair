@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 102. Build 97 on Eli's iPad: "people check model unavailable: the practice prediction gave no usable answer", so
+/// Task 102. Build 97 on the owner's iPad: "people check model unavailable: the practice prediction gave no usable answer", so
 /// every picture became "couldn't check". The practice input was an `MLMultiArray(shape:dataType:)` that was never
 /// filled, and Apple's header says of it: "The contents of the object are left uninitialized; the client must initialize
 /// it." Leftover memory can hold numbers that aren't numbers. Both models' practice now gets a plain mid grey picture,

@@ -11,7 +11,7 @@ final class PictureCheckReadinessTests: XCTestCase {
 
     // MARK: When the entry opens
 
-    /// Task 102 (Eli, build 97: "It should check, not do a timeout until it's open, and then if it doesn't load in 5
+    /// Task 102 (the owner, build 97: "It should check, not do a timeout until it's open, and then if it doesn't load in 5
     /// seconds then timeout and fail"): while the check runs, the place says the pictures are being checked, and it
     /// opens; Review Pictures then gives the checks 5 more seconds.
     func testWhileTheCheckRunsThePlaceSaysSoAndStillOpens() {

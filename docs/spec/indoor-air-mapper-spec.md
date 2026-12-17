@@ -1,6 +1,6 @@
 # Indoor Air Mapper: Complete Native iPad Build Specification
 
-> Source of truth, supplied by Eli on 2026-09-27. Section numbers are referenced
+> Source of truth, supplied by the owner on 2026-09-27. Section numbers are referenced
 > throughout the design doc, the plan, and code comments as "spec §N".
 > Implementation decisions and approved deviations live in
 > `docs/superpowers/specs/2026-09-27-indoor-air-mapper-design.md`.

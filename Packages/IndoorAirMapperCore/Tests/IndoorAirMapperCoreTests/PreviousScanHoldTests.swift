@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task b119: a new capture of a room keeps the scan before it until the new scan is saved. Eli's
+/// Task b119: a new capture of a room keeps the scan before it until the new scan is saved. The owner's
 /// basement, build 91 (2026-11-22): a 113 second scan was saved, Scan Again removed it two seconds
 /// into the next capture, that capture failed five seconds later, and the room was left with nothing.
 ///

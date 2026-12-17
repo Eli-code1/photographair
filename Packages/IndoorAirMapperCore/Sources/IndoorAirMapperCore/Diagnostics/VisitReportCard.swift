@@ -83,7 +83,7 @@ public enum VisitReportCard {
         Feature(name: "Time with no way shown, other visits", unit: "s", lowerIsBetter: true) {
             $0.isTestWalk ? nil : VisitReportCard.summaryNumber("noWayShown", of: $0)
         },
-        // Task 134: Eli's own answers on the walk, as the share of walk visits that said so (plan section 5).
+        // Task 134: the owner's own answers on the walk, as the share of walk visits that said so (plan section 5).
         Feature(name: "Green on the Top (share of walk visits)", unit: "", lowerIsBetter: false, isAnswer: true) {
             VisitReportCard.walkAnswer($0) { $0.green.map { $0 == .onTheTop } }
         },
@@ -320,7 +320,7 @@ public enum VisitReportCard {
 
         lines.append("| Room | Visit | Kind | Copy | Ended | Length | Found | Placing open | Check | Shift | Turn | Correction "
             + "| Walls seen | Phases reached | Distance at the closest phase change | Ghost moves (switches, aim over 10 cm) "
-            + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light | Test walk | Eli said | Mark to box |")
+            + "| Most in 10 s | Base jump | Arrow paths | Hidden because | Light | Test walk | Owner said | Mark to box |")
         lines.append("|" + String(repeating: "---|", count: 24))
         for (visit, name) in zip(visits, names) {
             let cells = [

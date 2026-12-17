@@ -99,7 +99,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
     // MARK: - A scan with small findings only (task 39)
 
     /// The file of the owner's scan of the room "Example": called suspect for the height of
-    /// the floor, with walls that agree, and he went on.
+    /// the floor, with walls that agree, and they went on.
     private func saveTheScanOfTheExampleRoom(userOverride: Bool, store: ProjectStore, project: Project, room: RoomRecord) async throws {
         let result = ScanAlignmentResult(
             sampleCount: 1134, agreeingCount: 892, ignoredSampleCount: 1246, medianDistanceMeters: 0.0195, verdict: .suspect,
@@ -234,7 +234,7 @@ final class ExportAlignmentTests: ExportServiceTestCase {
     }
 
     func testTheExportWritesTheVerdictWhenScannedAndTheVerdictOfToday() async throws {
-        // The numbers of "Porch (rescan)": called aligned by the rule of its time.
+        // The numbers of "Room A (rescan)": called aligned by the rule of its time.
         let store = makeStore()
         let (project, room) = try await makeScannedProject(store)
         let porch = ScanAlignmentResult(sampleCount: 34, agreeingCount: 9, ignoredSampleCount: 0, medianDistanceMeters: 0.997, verdict: .aligned)

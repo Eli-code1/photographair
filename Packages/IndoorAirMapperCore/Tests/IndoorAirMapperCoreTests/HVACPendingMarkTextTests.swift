@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task b120, Eli's build 92 iPad test: a vent he tapped and answered Not Sure seemed gone. The scan was flagged, so
+/// Task b120, the owner's build 92 iPad test: a vent they tapped and answered Not Sure seemed gone. The scan was flagged, so
 /// placing waited, and the tapped vent waited unsaved with it; the screens never said so. And its row read "Location
 /// unknown": the trained detector's candidate faced down 0.44 m under the ceiling (a duct), outside the ceiling distance.
 final class HVACPendingMarkTextTests: XCTestCase {

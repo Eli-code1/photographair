@@ -2,7 +2,7 @@ import Foundation
 
 /// Task b119: the scan of a room that a new capture replaces is kept until the new scan is saved.
 ///
-/// Found in Eli's basement on build 91 (2026-11-22): a 113 second scan was saved, Scan Again
+/// Found in the owner's basement on build 91 (2026-11-22): a 113 second scan was saved, Scan Again
 /// removed it two seconds into the next capture, that capture failed five seconds later, and the
 /// room was left with no scan. Nothing of a new scan is saved next to files of the previous one, so
 /// the scan before goes when the capture has room data, and a capture that saves nothing puts it back.
@@ -14,7 +14,7 @@ import Foundation
 /// once the new scan is saved, and put back on cancel, on failure, and at the next launch (`settleAtLaunch`).
 ///
 /// Task 91 (audit C2): since build 96 a vent tapped during the scan is saved at once, in the coordinates of that scan.
-/// Eli: "redo vents but make sure the user knows that they've been renewed". The vents tapped during the scan being
+/// The owner: "redo vents but make sure the user knows that they've been renewed". The vents tapped during the scan being
 /// replaced (`ScanRules.rescanRenewal`) and their pictures are set aside with it, and come back with it.
 public struct SetAsideScan: Codable, Equatable, Sendable {
     public var setAsideAt: Date

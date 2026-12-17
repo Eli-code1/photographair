@@ -14,7 +14,7 @@ public enum VentPlateDrawingConstants {
     public static let slideMarginMeters: Float = 0.05
 }
 
-/// Task 103 (the owner, build 97: "one of the supply vents is not clearly displayed/visible within the model"; his
+/// Task 103 (the owner, build 97: "one of the supply vents is not clearly displayed/visible within the model"; their
 /// rule: a kept vent is always clearly visible in Review in 3D). Where Review in 3D draws a vent's plate.
 ///
 /// The plate's pose on its surface (`VentSurfaceSnap.drawnTransform`, which the export also writes) is centered on

@@ -31,7 +31,7 @@ public struct CO2GuideTargeting: Equatable, Sendable {
     /// Review S2 of task 108: every spot's live top was refused; the guide has no target and says to set the sensor
     /// on a table or shelf, as in a room with no spot to lead to.
     public private(set) var everySpotIsRefused = false
-    /// Task 135 (the owner's room 96ECB1A8, build 103: the guide switched spots three times in 7 seconds): the spots
+    /// Task 135 (a room of the owner's, build 103: the guide switched spots three times in 7 seconds): the spots
     /// whose top was refused at the last redraw (`leaveARefusedSpot`). The aim resting on such a spot's green never
     /// takes the guide there, and Another Spot skips it, until a redraw allows it again (a new reading changed it).
     public private(set) var refused: Set<Int> = []

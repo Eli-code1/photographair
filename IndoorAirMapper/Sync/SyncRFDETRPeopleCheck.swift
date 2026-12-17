@@ -8,7 +8,7 @@ import IndoorAirMapperCore
 /// Task 84: the people check of Check Pictures (`PicturePersonRule`). RF-DETR Nano with its standard COCO weights
 /// (Roboflow, Apache 2.0), converted with Roboflow's own Core ML exporter (half precision) and compiled ahead
 /// (`Resources/PersonDetectorRFDETR.mlmodelc`). It replaces Apple's five people requests (`SyncVisionPeopleCheck`,
-/// kept for reference), whose person outline held back 54 of Eli's room pictures with no one in them.
+/// kept for reference), whose person outline held back 54 of the owner's room pictures with no one in them.
 ///
 /// Nothing leaves the iPad. When the model can't load or a picture can't be read, it throws, and the picture stays,
 /// as before: a picture held back by mistake costs one tap, one sent by mistake costs someone's privacy.
@@ -110,7 +110,7 @@ final class PersonDetectorModel: @unchecked Sendable {
     func prepare() { loader.start() }
 
     /// Task 102: told when a camera screen opens and closes (`RootView`). A load waits here before it reads the model file
-    /// and before its practice prediction while one shows: on Eli's iPad (build 97) the load started at launch and its
+    /// and before its practice prediction while one shows: on the owner's iPad (build 97) the load started at launch and its
     /// practice ran during the scan. A model file already being read when a scan starts is read to the end beside it.
     static let cameraGate = CameraOffGate()
 
@@ -271,7 +271,7 @@ final class PersonDetectorModel: @unchecked Sendable {
         }
         // One practice prediction here, so the slow first one never lands in a check (task 81). Task 102: on a plain mid
         // grey picture. Core ML leaves a new MLMultiArray's memory as it was ("The contents of the object are left
-        // uninitialized; the client must initialize it."), and on Eli's iPad (build 97) the practice on that leftover
+        // uninitialized; the client must initialize it."), and on the owner's iPad (build 97) the practice on that leftover
         // memory gave no usable answer, so the model counted as failed for the whole launch.
         let practice = try RFDETRPracticeInput.make()
         waitForTheCamera(before: "the practice prediction")

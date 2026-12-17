@@ -34,7 +34,7 @@ public struct ScanLookUpReminder: Equatable, Sendable {
     /// One reading of the camera: its pitch, nil without a frame. The time since the reading
     /// before counts as looking up when that one looked up.
     /// Task 83: the reminder comes once the walls are covered from enough sides (`wallsCovered`), when the person
-    /// is ready to look up, rather than at a fixed time (in Eli's scans it came at 12 s while he still scanned the
+    /// is ready to look up, rather than at a fixed time (in the owner's scans it came at 12 s while they still scanned the
     /// walls, and timed out unheeded). It comes anyway after `latestSecondsWithoutWalls`.
     public static let latestSecondsWithoutWalls: TimeInterval = 30
 

@@ -3,7 +3,7 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// After "Scan as New Room" the app cannot know where the user stood. From the field: a scan
-/// named "Porch (rescan)" holds the walls and the furniture of another room of the project.
+/// named "Room A (rescan)" holds the walls and the furniture of another room of the project.
 /// When the new scan differs clearly from the room it was started from, the app asks.
 final class RoomResemblanceTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_790_000_000)
@@ -82,19 +82,19 @@ final class RoomResemblanceTests: XCTestCase {
     }
 
     func testTheTexts() {
-        XCTAssertEqual(RoomResemblance.question(originalName: "Porch"), "This scan looks different from Porch. Is it the same room?")
+        XCTAssertEqual(RoomResemblance.question(originalName: "Room A"), "This scan looks different from Room A. Is it the same room?")
         XCTAssertEqual(RoomResemblance.sameRoomTitle, "Same Room")
         XCTAssertEqual(RoomResemblance.anotherRoomTitle, "Another Room")
         // The name of the room the scan was started from, not the name with "(rescan)".
-        XCTAssertEqual(RoomResemblance.question(originalName: "Porch (rescan)"), "This scan looks different from Porch. Is it the same room?")
+        XCTAssertEqual(RoomResemblance.question(originalName: "Room A (rescan)"), "This scan looks different from Room A. Is it the same room?")
     }
 
     func testANewNameMustSayWhichRoomItIs() {
-        let existing = ["Porch", "Porch (rescan)", "Kitchen"]
-        XCTAssertEqual(RoomResemblance.usableName("  Living Room ", existingNames: existing, currentName: "Porch (rescan)"), "Living Room")
-        XCTAssertNil(RoomResemblance.usableName("   ", existingNames: existing, currentName: "Porch (rescan)"))
-        XCTAssertNil(RoomResemblance.usableName("kitchen", existingNames: existing, currentName: "Porch (rescan)"), "the name of another room")
-        XCTAssertNil(RoomResemblance.usableName("Porch (rescan)", existingNames: existing, currentName: "Porch (rescan)"), "that is the name it has")
+        let existing = ["Room A", "Room A (rescan)", "Kitchen"]
+        XCTAssertEqual(RoomResemblance.usableName("  Living Room ", existingNames: existing, currentName: "Room A (rescan)"), "Living Room")
+        XCTAssertNil(RoomResemblance.usableName("   ", existingNames: existing, currentName: "Room A (rescan)"))
+        XCTAssertNil(RoomResemblance.usableName("kitchen", existingNames: existing, currentName: "Room A (rescan)"), "the name of another room")
+        XCTAssertNil(RoomResemblance.usableName("Room A (rescan)", existingNames: existing, currentName: "Room A (rescan)"), "that is the name it has")
         XCTAssertEqual(
             RoomResemblance.nameNotUsableMessage,
             "Pick a name that no other room in this project has."

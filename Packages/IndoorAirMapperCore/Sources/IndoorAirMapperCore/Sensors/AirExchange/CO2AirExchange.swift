@@ -175,7 +175,7 @@ public enum CO2AirExchange {
         public var hours: Double { end - start }
     }
 
-    /// Task 97, Eli's choice "Separate visits": each visit on the form, from a row with people to the row where the
+    /// Task 97, the owner's choice "Separate visits": each visit on the form, from a row with people to the row where the
     /// count drops to 0, or to the end of the readings when someone stayed. A change in the count while people stay is
     /// one visit. Only the reading's own span counts (a row before the first reading starts at it). In hours from the
     /// first arrival, in order; empty without people or readings.

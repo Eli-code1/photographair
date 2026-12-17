@@ -50,7 +50,7 @@ public enum CO2GuideConstants {
     /// The owner's open question 1 (the guide's design note, "Two questions for the owner"). Until the owner answers, Another Spot
     /// goes to the next best spot. The answer is this one line.
     public static let anotherSpotOrder: AnotherSpotOrder = .nextBest
-    /// Eli's open question 2: a soft sound on entering the green and on Place Here. Not in the first version.
+    /// The owner's open question 2: a soft sound on entering the green and on Place Here. Not in the first version.
     public static let playsSounds = false
 }
 

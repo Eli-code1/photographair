@@ -25,7 +25,7 @@ struct ScanCompleteView: View {
     var weakMapLine: () -> String? = { nil }
     /// Task 91: the vents tapped in the scan this one replaced were renewed with it.
     var ventsRenewedLine: String?
-    /// "This scan looks different from Porch. Is it the same room?", nil for no question.
+    /// "This scan looks different from Room A. Is it the same room?", nil for no question.
     var otherRoomQuestion: String?
     var renameError: String?
     var onSameRoom: () -> Void = {}
@@ -214,7 +214,7 @@ struct ScanCompleteView: View {
     }
 
     /// The look goes by the kind of the message (`MessageKind`): a box only for what must be
-    /// acted on, one line in the normal text color for what the user should know before he
+    /// acted on, one line in the normal text color for what the user should know before they
     /// goes on, a plain grey line for what is for information.
     @ViewBuilder
     private func noticeBox(_ notice: ScanCompletionNotice) -> some View {

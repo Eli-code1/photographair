@@ -272,7 +272,7 @@ final class VisitScoreTests: XCTestCase {
 
     func testOnlyKnownKeysWithNumbersAreKept() {
         XCTAssertEqual(
-            VisitScorer.summaryValues("visit score: build=102 room=Kitchen name=Eli ghostMoves=lots spotError=0.13m =5 broken"),
+            VisitScorer.summaryValues("visit score: build=102 room=Kitchen name=Tester ghostMoves=lots spotError=0.13m =5 broken"),
             ["build": "102", "spotError": "0.13m"])
     }
 

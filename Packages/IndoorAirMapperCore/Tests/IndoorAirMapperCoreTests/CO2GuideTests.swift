@@ -105,7 +105,7 @@ final class CO2GuideTests: XCTestCase {
         }
         // In order: best, then the next best. A person standing beside the last one.
         let targets = [target(0, area: 0.5, best: true), target(0.3, area: 0.4), target(3, area: 0.3), target(6, area: 0.2)]
-        XCTAssertEqual(CO2GuideConstants.anotherSpotOrder, .nextBest, "Eli's open question: next best until he answers")
+        XCTAssertEqual(CO2GuideConstants.anotherSpotOrder, .nextBest, "the owner's open question: next best until they answer")
         XCTAssertEqual(MonitorPlacementTarget.next(after: 0, in: targets, person: SIMD3(6, 1.3, 0)), 2, "the one 0.3 m away is skipped")
         XCTAssertEqual(MonitorPlacementTarget.next(after: 2, in: targets, person: nil), 3)
         XCTAssertEqual(MonitorPlacementTarget.next(after: 0, in: targets, person: SIMD3(6, 1.3, 0), order: .nearestToPerson), 3)
@@ -381,7 +381,7 @@ final class CO2GuideTests: XCTestCase {
         XCTAssertEqual(EdgePointer.Side.allCases.map(CO2GuideText.direction),
                        ["Green spot ahead", "Green spot to your left", "Green spot to your right", "Green spot behind you"])
         XCTAssertEqual(SensorSpotText.good, "Good spot", "shortened: VoiceOver only now, the check mark says it")
-        XCTAssertFalse(CO2GuideConstants.playsSounds, "Eli's open question: no sound in the first version")
+        XCTAssertFalse(CO2GuideConstants.playsSounds, "the owner's open question: no sound in the first version")
         XCTAssertEqual(CO2GuideText.findingSpot, "Finding the best spot")
         XCTAssertEqual(CO2GuideText.noSpot, "The iPad can't find a best spot in this room. Set the sensor on a table or shelf, then tap Place Here")
         XCTAssertEqual(AppMessage.co2GuideNoSpot.kind, .shouldKnow, "task 122")

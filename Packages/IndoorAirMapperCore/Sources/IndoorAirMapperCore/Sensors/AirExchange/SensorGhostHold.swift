@@ -20,7 +20,7 @@ public extension CO2GuideConstants {
     static let ghostDropBackSeconds: TimeInterval = 0.5
 }
 
-/// Task 127 (A3, the owner on build 102: "It looked like the green thing was way. way off the table"). His log showed
+/// Task 127 (A3, the owner on build 102: "It looked like the green thing was way. way off the table"). The log showed
 /// the white sensor flipping every look, 70 to 80 ms apart, for about 10 s, between the spot and wherever the aim met a
 /// level surface (the floor, the bed): `SensorGhost.place` decides from one look's raycast, and the bed's soft surface
 /// read level one look and not the next. The ghost now keeps its last place until another one has held for

@@ -5,7 +5,7 @@ fixtures for the Swift port's tests (Packages/IndoorAirMapperCore/Tests/IndoorAi
 
 Run from the repository root, with the package's own interpreter and no outside code on the path:
 
-    /Users/eli/Downloads/roomMapper-tools/caimira-venv/bin/python -I Scripts/caimira-oracle/make_fixtures.py
+    <tools folder>/caimira-venv/bin/python -I Scripts/caimira-oracle/make_fixtures.py
 
 Options: --probe prints the Monte Carlo spread at the test sample size and writes nothing.
 Nothing of CAiMIRA is copied here: the fixtures hold the inputs of each case and the numbers CAiMIRA

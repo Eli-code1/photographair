@@ -75,7 +75,7 @@ final class DesignAVentsUITests: XCTestCase {
         XCTAssertFalse(element("hvacConfirm.answer.systemOff", in: app).exists, "The system is off is not asked")
         XCTAssertFalse(element("hvacConfirm.moreTypes", in: app).exists, "the finer type is folded until More")
         // The first row is on the ceiling: once the suggestion is worked out (a small spinner until
-        // then), air comes out is chosen for the person until he chooses.
+        // then), air comes out is chosen for the person until they choose.
         let suggested = element("hvacConfirm.answer.airComesOut", in: app)
         XCTAssertTrue(QuickWait.until(NSPredicate(format: "isSelected == true"), on: suggested, timeout: 10))
         XCTAssertTrue(suggested.isSelected, "the suggested tile is preselected")

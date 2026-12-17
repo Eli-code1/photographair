@@ -228,7 +228,7 @@ struct AnnotateScreen: View {
                 // Task b89: green with a checkmark for a good spot (task b91: or the best spot in the room), amber
                 // with what to move from, and one short line. Task 104: the guide's arrow at the screen's edge, shown
                 // only while the iPad's place is confirmed (rule 11), as everything drawn in the room, and (review m6)
-                // only while placing is allowed, when the guide follows the iPad, so it never stands still as he turns.
+                // only while placing is allowed, when the guide follows the iPad, so it never stands still as they turn.
                 if model.framePresentation.showsMarkers, model.canPlace, let guide = model.co2Guide {
                     CO2GuideArrowLayer(guide: guide)
                 }

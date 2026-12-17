@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 127 (A3, the owner on build 102: "It looked like the green thing was way. way off the table"): while he stood
+/// Task 127 (A3, the owner on build 102: "It looked like the green thing was way. way off the table"): while they stood
 /// near the spot, the white sensor flipped every look for about 10 s between the spot and wherever the aim met a level
 /// surface (the floor, the bed). Made-up readings, none of the owner's.
 final class SensorGhostHoldTests: XCTestCase {

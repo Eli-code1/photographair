@@ -13,7 +13,7 @@ final class AppMessageCoverageTests: XCTestCase {
         }
     }
 
-    /// Task 102 (Eli, build 97: the count of walls, doors and windows "is kind of irrelevant because you have the 3D
+    /// Task 102 (the owner, build 97: the count of walls, doors and windows "is kind of irrelevant because you have the 3D
     /// rendering"): the scan-finished screen no longer says what the scan found.
     func testNoScreenCountsWhatTheScanFound() {
         let counts = AppMessage.allCases.flatMap(\.texts).filter { $0.hasPrefix("The scan found") }
@@ -60,7 +60,7 @@ final class AppMessageCoverageTests: XCTestCase {
         _ = steps.setPoint(.zero)
         assertInTheTable([first, steps.nextPointTitle, MeasurementText.distance(0.612)])
         assertInTheTable([RoomMetadataForm.hvacQuestion, RoomMetadataForm.doorQuestion, RoomMetadataForm.windowQuestion])
-        assertInTheTable([RoomResemblance.question(originalName: "Porch"), RoomResemblance.sameRoomTitle,
+        assertInTheTable([RoomResemblance.question(originalName: "Room A"), RoomResemblance.sameRoomTitle,
                           RoomResemblance.anotherRoomTitle, RoomResemblance.nameNotUsableMessage])
         assertInTheTable([HVACSeenCandidateText.question, HVACSeenCandidateText.use, HVACSeenCandidateText.decline, HVACSeenCandidateText.used])
         assertInTheTable(VentDirectionChoice.allCases.map(\.title))

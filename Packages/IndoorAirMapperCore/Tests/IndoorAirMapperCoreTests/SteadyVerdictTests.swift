@@ -4,7 +4,7 @@ import simd
 
 /// What stays serious since task 43, what the recorder writes, and old files.
 ///
-/// The owner's room "Huddle" was called suspect three times and fine once for one wall that is
+/// Room D of the owner's was called suspect three times and fine once for one wall that is
 /// mostly a door (`WallOpeningTests`). What a frame that is off does must stay serious.
 final class SteadyVerdictTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_790_000_000)

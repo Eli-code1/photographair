@@ -2,7 +2,7 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 /// Task 91 (audit C2): since build 96 a vent tapped during the scan is saved at once, so Scan Again rescanned in place
-/// while the room held vents in the old scan's coordinates. Eli's ruling: "redo vents but make sure the user knows
+/// while the room held vents in the old scan's coordinates. The owner's ruling: "redo vents but make sure the user knows
 /// that they've been renewed". Only the vents tapped during the scan being replaced are renewed; a room with
 /// anything else placed still goes to Scan as New Room.
 final class RescanRenewalTests: XCTestCase {

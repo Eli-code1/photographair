@@ -107,7 +107,7 @@ extension HVACDetectionPipeline {
     }
 
     /// Task b119: the candidates the person tapped that a save set aside. Files written before
-    /// build 92 set such a candidate aside (Eli's basement, 2026-11-22); it is offered again from
+    /// build 92 set such a candidate aside (the owner's basement, 2026-11-22); it is offered again from
     /// there. Empty while this session still holds the room's candidates.
     func markedSetAside(_ ids: Set<UUID>, projectID: UUID, roomID: UUID) async -> [HVACCandidate] {
         guard !ids.isEmpty, candidates(for: roomID) == nil,

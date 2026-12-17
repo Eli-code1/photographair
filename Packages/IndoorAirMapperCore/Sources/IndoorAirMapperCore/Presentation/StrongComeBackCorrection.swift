@@ -471,7 +471,7 @@ public extension ComeBackCorrection {
 }
 
 public extension ComeBackCorrection {
-    /// Task 118 follow-up (the coordinator): the corner view, Eli's usual one, leaves the room uncorrected when one axis
+    /// Task 118 follow-up (the coordinator): the corner view, the owner's usual one, leaves the room uncorrected when one axis
     /// rests on one wall. When that is the only weakness, ask once, calmly, to look at the wall on the other side,
     /// named from the way the camera looks (`heading`, on the floor plan). Nil when there is nothing to ask.
     static func askForTheOtherWall(_ proposal: Proposal, heading: SIMD3<Float>?) -> WorldFrameTexts.Request? {

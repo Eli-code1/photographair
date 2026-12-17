@@ -1,7 +1,7 @@
 import Foundation
 
 /// Task 104 (the owner's placing of build 97: the line under the aim flipped every quarter second between "Good spot,
-/// place it here", "Put it on a table or shelf", "Farther from the door" and "Farther from the opening" while he moved
+/// place it here", "Put it on a table or shelf", "Farther from the door" and "Farther from the opening" while they moved
 /// the iPad over a counter). What is shown changes only once the new value has held for `holdSeconds`; one that
 /// comes and goes sooner never shows. The first value shows at once, so the screen opens with what it sees.
 /// `isSame` says when two values show the same (an aim's distances move while its line stays).

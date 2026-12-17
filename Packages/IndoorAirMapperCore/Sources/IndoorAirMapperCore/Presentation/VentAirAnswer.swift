@@ -33,7 +33,7 @@ public enum VentAirQuestionText {
     }
 }
 
-/// What the person chose: one of the four answers, and a finer type from "More" when he wants one.
+/// What the person chose: one of the four answers, and a finer type from "More" when they want one.
 public struct VentAirChoice: Equatable, Sendable {
     public var answer: VentAirAnswer?
     /// From "More". Nil unless chosen; it then wins over the answer's own type.
@@ -48,8 +48,8 @@ public struct VentAirChoice: Equatable, Sendable {
         self.moreType = moreType
     }
 
-    /// Design A (review D, I14): the suggested tile is chosen for the person until he chooses one.
-    /// Nothing happens to a choice he made or to a stored vent's answer.
+    /// Design A (review D, I14): the suggested tile is chosen for the person until they choose one.
+    /// Nothing happens to a choice they made or to a stored vent's answer.
     public mutating func preselect(_ likely: VentAirAnswer?) {
         guard answer == nil || isPreselected, moreType == nil else { return }
         answer = likely

@@ -28,9 +28,9 @@ The raw flight log, home imagery and room identifiers stay outside the repositor
 
 ## Detector evidence
 
-The first shipped vent detector and the current detector were trained on generated pictures. Claude's review of an earlier real-scan benchmark found 3 of 73 labeled sightings for the first model, 18 for the second and 26 for the current model, at a box overlap cutoff of 0.5. Those sightings covered six vents in one home. The three checkpoints are available in the history of the bundled model. [Vent detector history and evaluation](VENT-DETECTOR.md)
+The first shipped vent detector and the current detector were trained on generated pictures. A review of an earlier real-scan benchmark found 3 of 73 labeled sightings for the first model, 18 for the second and 26 for the current model, at a box overlap cutoff of 0.5. Those sightings covered six vents in one home. The three checkpoints are available in the history of the bundled model. [Vent detector history and evaluation](VENT-DETECTOR.md)
 
-Claude's separate review of the basement candidate log traced all four recorded rejections to rectangle-only suggestions ranked low. It also found that the trained detector saw a duct register that did not make it through placement. The acceptance checks should measure the model's boxes, the rectangle suggestions, and the final offered list on the same real frames.
+A separate review of the candidate log traced all four recorded rejections to rectangle-only suggestions ranked low. It also found that the trained detector saw a duct register that did not make it through placement. The acceptance checks should measure the model's boxes, the rectangle suggestions, and the final offered list on the same real frames.
 
 Use labeled generated photos to smoke-test people, text, vents and look-alikes. For a vent comparison, label camera frames by building and room, and keep every view of the same physical fixture on the same side of the split. Include distant, partly occluded and slanted vents as well as switches, outlets, lights and blinds. Keep the basement and other owner rooms for evaluation.
 

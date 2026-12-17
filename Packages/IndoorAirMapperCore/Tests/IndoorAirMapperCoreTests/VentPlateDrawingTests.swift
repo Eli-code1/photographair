@@ -2,8 +2,8 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 103 (the owner, build 97: "one of the supply vents is not clearly displayed/visible within the model"; his
-/// rule: a kept vent is always clearly visible in Review in 3D). A made-up room of the same shape as his: walls turned
+/// Task 103 (the owner, build 97: "one of the supply vents is not clearly displayed/visible within the model"; their
+/// rule: a kept vent is always clearly visible in Review in 3D). A made-up room of the same shape as theirs: walls turned
 /// a few degrees off the world's axes, an outline with a gap, the floor below the scan's start, and a supply register
 /// the scan saved flat on the floor at the foot of a wall, its middle a few millimeters behind the wall. Review in 3D
 /// draws walls and floor 2 cm thick around their planes and the plate 3 cm thick, so every check below is on the

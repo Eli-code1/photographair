@@ -1,7 +1,7 @@
 import Foundation
 
 /// Task b119: a candidate answered Not a Vent stays where it was in the list, its picture crossed
-/// out, so the answer is plain to see and Bring Back is right there. Eli, build 91 (2026-11-22):
+/// out, so the answer is plain to see and Bring Back is right there. The owner, build 91 (2026-11-22):
 /// "Rejected vent images should remain visible with an X." Before, the row left its place for the
 /// folded Others group and its picture went.
 public struct HVACRejectedInPlace: Equatable, Sendable {

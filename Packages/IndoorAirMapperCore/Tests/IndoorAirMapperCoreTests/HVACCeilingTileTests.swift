@@ -72,7 +72,7 @@ final class HVACCeilingTileTests: XCTestCase {
         XCTAssertNil(HVACCandidateScorer().score(onWall, context: room).components["ceilingTile"])
     }
 
-    /// His office: the camera found the tiles around the slot, not the slot. One vent, one row.
+    /// An office: the camera found the tiles around the slot, not the slot. One vent, one row.
     func testFiveTilesAroundOneSlotAreNotFiveRows() {
         let slot = inCeiling(x: 0, z: 0, width: 1.1, height: 0.05, grille: 0.55, sightings: 10)
         let tiles = [

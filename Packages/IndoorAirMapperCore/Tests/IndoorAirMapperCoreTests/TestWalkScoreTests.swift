@@ -132,7 +132,7 @@ final class TestWalkScoreTests: XCTestCase {
         let rows = card.split(separator: "\n").filter { $0.hasPrefix("| Room A |") }.prefix(3)
             .map { $0.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) } }
         let walkColumn = try XCTUnwrap(header.firstIndex(of: "Test walk"))
-        let said = try XCTUnwrap(header.firstIndex(of: "Eli said"))
+        let said = try XCTUnwrap(header.firstIndex(of: "Owner said"))
         let corner = try XCTUnwrap(header.firstIndex(of: "Mark to box"))
         XCTAssertEqual(rows.map { $0[walkColumn] }, ["visit 1", "visit none", "off"])
         XCTAssertEqual(rows.map { $0[said] }, ["Partly Off, Jumpy", "not logged", "not logged"])

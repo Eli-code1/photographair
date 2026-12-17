@@ -24,8 +24,8 @@ public enum ScanGuidanceText {
 /// stands above Start, stays as a quiet line during the scan, and stands on the camera screen.
 /// There is nothing to dismiss and no countdown.
 ///
-/// Its kind is `shouldKnow`: going on is fine, and the user wants to know before he does. It is not
-/// `mustAct`, since nothing stops him and a warning would frighten; it is not `information`, since
+/// Its kind is `shouldKnow`: going on is fine, and the user wants to know before they do. It is not
+/// `mustAct`, since nothing stops them and a warning would frighten; it is not `information`, since
 /// that would tuck it away as a detail.
 public enum ScanPrivacyNote {
     public static let text = "Keep people out of view, and anything with someone's information, like papers, screens and badges: the iPad saves pictures as you scan."

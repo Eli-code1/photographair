@@ -25,7 +25,7 @@ public struct SuggestionProvenance: Codable, Hashable, Sendable {
     public static let languageModelMethod = "onDeviceLanguageModelFromRoomFacts"
 }
 
-/// A "Suggested placement". It is never stored as an annotation. Only a sampler the user places himself (or
+/// A "Suggested placement". It is never stored as an annotation. Only a sampler the user places themself (or
 /// accepts from here, recorded as `manualEntry` with a note) becomes one.
 public struct SamplerPlacementSuggestion: Codable, Equatable, Sendable, Identifiable {
     /// Deterministic from the room and the position.

@@ -16,7 +16,7 @@ public protocol SyncPeopleChecking: Sendable {
 
 /// Task 102: what a people check throws when its model isn't there yet (still loading, or failed and to be tried
 /// again). Not the picture's fault: the picture keeps no answer and is looked at again, and it never counts as a
-/// picture no check could read. Build 97 counted all 56 of Eli's pictures that way.
+/// picture no check could read. Build 97 counted all 56 of the owner's pictures that way.
 public struct PeopleCheckNotReady: Error, Sendable, Equatable {
     public init() {}
 }
@@ -77,7 +77,7 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
         if let chosen = try container.decodeIfPresent(Set<String>.self, forKey: .chosenByThePerson) {
             chosenByThePerson = chosen
         } else {
-            // Task 88, Eli's choice ("Ask again"): a book of build 96 or before can't tell a tap from a default, so a
+            // Task 88, the owner's choice ("Ask again"): a book of build 96 or before can't tell a tap from a default, so a
             // "send" the checks don't back up becomes undecided. The picture shows again in Review Pictures with its
             // check marks on, and the person decides once more. A "stays" is never undone. Saved with the next change.
             chosenByThePerson = []
@@ -693,7 +693,7 @@ public enum PictureReview {
         }
     }
 
-    /// Task 102, Eli on 2026-11-25: "Select all should mark every one as stays on this iPad. Deselect all should remove
+    /// Task 102, the owner on 2026-11-25: "Select all should mark every one as stays on this iPad. Deselect all should remove
     /// marks from everything making it available to upload." And: "No clearing one at a time."
     /// A picture marked to stay on this iPad is the selected one on the grid.
     public enum AllButton: Equatable, Sendable {

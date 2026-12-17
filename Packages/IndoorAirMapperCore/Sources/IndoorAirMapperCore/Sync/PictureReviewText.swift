@@ -21,7 +21,7 @@ public enum PictureReviewText {
     static var incompleteChecksTexts: [String] { [incompleteChecks(sendingToLab: true), incompleteChecks(sendingToLab: false)] }
     public static let confirmUpload = "Done approves every picture marked for upload to LabKey."
     /// Task 94 (code audit SYNC-11): the same approval lets a picture upload to LabKey once uploads are on, so it says so.
-    /// Task 102 (Eli): "is uploaded to the lab later", never "goes to the lab later".
+    /// Task 102 (the owner): "is uploaded to the lab later", never "goes to the lab later".
     public static let confirmSharing = "LabKey uploads are off. Done saves which pictures you approve for sharing, and they upload to LabKey too if this room is uploaded to the lab later."
     public static let automaticCheckLimit: Duration = .seconds(5)
     /// Task 102: the one button over the grid (`PictureReview.allButton`). Labels stay labels; the hint says what a tap does.

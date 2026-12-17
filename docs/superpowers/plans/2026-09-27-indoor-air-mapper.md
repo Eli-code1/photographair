@@ -28,7 +28,7 @@
 - Numbers in CSV and JSON always use "." as the decimal separator regardless of device locale.
 - User-facing text: plain language, no em dashes. Error messages say what happened, that the project is still saved (when true), and what to do next (spec §140).
 - Exact user-facing strings quoted in the spec (§8, §14, §59, §81, §137, §138, §139, §140, §153) are used verbatim.
-- Git: small logical commits with messages like `feat: add project persistence` (spec §141). Do NOT add any `Co-Authored-By` trailer or any mention of Claude or AI to commits. Never push.
+- Git: small logical commits with messages like `feat: add project persistence` (spec §141). No trailer of any kind on commits. Never push.
 - Views contain no domain logic. Logic lives in the package (spec §84).
 - Magic numbers live in constants enums (`HVACDetectionConstants`, `AirflowConstants`) (spec §145).
 
@@ -1145,7 +1145,7 @@ Camera permission denied, unsupported device, and RoomPlan errors each show a sp
 
 Simulator and "Designed for iPad" on Mac: the code must compile for the simulator SDK. Anything unavailable there is guarded so the app runs and shows the unsupported device message.
 
-**Verification:** app compile check `BUILD SUCCEEDED` for `generic/platform=iOS` AND for `generic/platform=iOS Simulator`. Device behavior is verified later by Eli with the device checklist. State this limit in the task report.
+**Verification:** app compile check `BUILD SUCCEEDED` for `generic/platform=iOS` AND for `generic/platform=iOS Simulator`. Device behavior is verified later by the owner with the device checklist. State this limit in the task report.
 
 ## Task 11: 3D review (spec §53 to §59, §66, §75, §117, D7, D8)
 

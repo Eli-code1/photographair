@@ -100,7 +100,7 @@ final class HVACRectangleGateTests: XCTestCase {
         XCTAssertTrue(HVACRectangleGate.isWindowOrDoorFrameBySize(observation(width: 0.9, height: 2.1)), "a door frame")
         XCTAssertTrue(HVACRectangleGate.isWindowOrDoorFrameBySize(observation(width: 1.6, height: 0.1)), "a long frame")
         XCTAssertFalse(HVACRectangleGate.isWindowOrDoorFrameBySize(observation(width: 1.5, height: 0.6)), "1.5 m is still a vent's size")
-        XCTAssertFalse(HVACRectangleGate.isWindowOrDoorFrameBySize(observation(width: 0.32, height: 0.06)), "his floor register")
+        XCTAssertFalse(HVACRectangleGate.isWindowOrDoorFrameBySize(observation(width: 0.32, height: 0.06)), "the owner's floor register")
         XCTAssertEqual(HVACDetectionConstants.maximumPlausibleSideMeters, 1.5, "task 40's rule")
     }
 }

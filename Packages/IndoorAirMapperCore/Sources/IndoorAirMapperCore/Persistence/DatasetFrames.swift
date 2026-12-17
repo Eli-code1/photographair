@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// Task 59, point 3: camera pictures of a scan saved for the owner's dataset, so his rooms can be
+/// Task 59, point 3: camera pictures of a scan saved for the owner's dataset, so their rooms can be
 /// boxed by hand and the trained vent detector measured and trained again on real frames
 /// (docs/VENT-DETECTOR.md). Only while the Diagnostics switch is on (`FeatureFlags.datasetFrameCapture`).
 ///

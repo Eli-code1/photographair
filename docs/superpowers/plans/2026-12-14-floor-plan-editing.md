@@ -28,7 +28,7 @@ its output as a `RGBScanResult.Method` named "Fixed".
   Reset to Scan, Furniture, Door, Window), no em dash, no "please", none of the words tracking, frame,
   coordinate, relocalize, features.
 - The scan's own methods in result.json never change; the fix is one more method named "Fixed".
-- Eli's rooms are a test set: fixes never tune anything.
+- The owner's rooms are a test set: fixes never tune anything.
 
 ## Review Focus
 
@@ -44,7 +44,7 @@ its output as a `RGBScanResult.Method` named "Fixed".
 
 **Files:**
 - Create: `IndoorAirMapper/RoomScanning/RGBPlanEdit.swift`
-- Test: `/Users/eli/Downloads/roomMapper-tools/nolidar-test/swiftcheck/planedit/main.swift` (harness, outside the repo)
+- Test: `<tools folder>/nolidar-test/swiftcheck/planedit/main.swift` (harness, outside the repo)
 
 **Interfaces:**
 - Produces:

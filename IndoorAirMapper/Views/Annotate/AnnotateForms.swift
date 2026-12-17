@@ -142,7 +142,7 @@ struct PhotoForm: View {
                 }
                 if let current = model.pendingPhoto {
                     let binding = Binding.pending($model.pendingPhoto, current: current)
-                    // Design batch E (review D, H11): the photo itself, so the person sees what he saves.
+                    // Design batch E (review D, H11): the photo itself, so the person sees what they save.
                     if let image = UIImage(data: current.photo.data) {
                         Section {
                             Image(uiImage: image)
@@ -202,7 +202,7 @@ private struct PlacementQualitySection: View {
     var body: some View {
         if trackingQuality != .normal {
             Section {
-                // What the user should know before he saves: a calm line, no color (task 39).
+                // What the user should know before they save: a calm line, no color (task 39).
                 Text(AnnotateMarkingTexts.uncertainPositionNote)
                     .plainLine()
             }

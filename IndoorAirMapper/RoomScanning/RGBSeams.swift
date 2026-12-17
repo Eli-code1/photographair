@@ -141,7 +141,7 @@ struct RGBSeamMap: Sendable {
             simd_normalize(R * SIMD3((p.x * sx - f.cx) / f.fx, (p.y * sy - f.cy) / f.fy, 1))
         }
         // `floorZ` may be the ceiling's height too: lines where the walls meet the ceiling are laid on it the same
-        // way, and furniture never hides them (on Eli's 2026-12-13 scan they sat within 3 to 9 cm of the LiDAR walls).
+        // way, and furniture never hides them (on the owner's 2026-12-13 scan they sat within 3 to 9 cm of the LiDAR walls).
         func onFloor(_ d: SIMD3<Double>) -> SIMD2<Double>? {
             guard floorZ < o.z ? d.z < -0.05 : d.z > 0.05 else { return nil }
             let t = (floorZ - o.z) / d.z

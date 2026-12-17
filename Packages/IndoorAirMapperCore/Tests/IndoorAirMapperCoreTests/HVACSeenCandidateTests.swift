@@ -54,7 +54,7 @@ final class HVACSeenCandidateTests: XCTestCase {
     func testAVentAddedByHandCanKeepTheAppsPictureAsItsReferencePicture() async throws {
         let store = InMemoryProjectStore()
         let project = try await store.createProject(ProjectDraft(name: "Lab", date: date))
-        let room = try await store.createRoom(projectID: project.id, name: "Guest")
+        let room = try await store.createRoom(projectID: project.id, name: "Room B")
         let editor = AnnotationEditor(store: store, projectID: project.id, roomID: room.id)
         let vent = try await editor.addManualHVAC(
             type: .supply, transform: try SpatialTransform.planeAligned(center: SIMD3(0.5, 0, -1.4), normal: SIMD3(0, 1, 0)),
@@ -72,7 +72,7 @@ final class HVACSeenCandidateTests: XCTestCase {
     func testUsingWhatTheAppSawIsRecordedAsConfirmed() async throws {
         let store = InMemoryProjectStore()
         let project = try await store.createProject(ProjectDraft(name: "Lab", date: date))
-        let room = try await store.createRoom(projectID: project.id, name: "Guest")
+        let room = try await store.createRoom(projectID: project.id, name: "Room B")
         let register = candidate(at: SIMD3(0.5, 0.07, -1.4), status: .seenNotShown)
         let outcome = await HVACAnswerRecording.recordUsedSeenCandidate(register, type: .supply, store: store, projectID: project.id, roomID: room.id, date: date)
         XCTAssertEqual(outcome, .recorded)

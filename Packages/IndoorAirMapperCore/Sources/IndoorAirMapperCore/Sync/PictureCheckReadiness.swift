@@ -35,7 +35,7 @@ public enum PictureCheckReadiness {
         /// line asks the person to look at them closely.
         case couldNotCheck(pictures: Int)
 
-        /// The entry can be used. Task 102 (Eli, build 97: "It should check, not do a timeout until it's open, and then if
+        /// The entry can be used. Task 102 (the owner, build 97: "It should check, not do a timeout until it's open, and then if
         /// it doesn't load in 5 seconds then timeout and fail"): also while the pictures are being checked. Opening
         /// Review Pictures gives the checks 5 more seconds (`PictureReviewText.automaticCheckLimit`); what has no answer
         /// then shows as not checked (task 107: marked to upload unless tapped), and the checks go on.

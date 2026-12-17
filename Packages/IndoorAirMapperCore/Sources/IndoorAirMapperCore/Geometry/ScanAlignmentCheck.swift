@@ -99,7 +99,7 @@ public enum ScanAlignmentConstants {
     public static let smallestSpreadOfATurnFitMeters: Float = 0.25
     /// A wall sample whose ray meets the wall inside a door, a window, or an opening of the
     /// room model, or within this margin of one, says nothing about the wall and is left out.
-    /// A door can sit back in its frame, stand open, or be glass. In the owner's room "Huddle"
+    /// A door can sit back in its frame, stand open, or be glass. In room D of the owner's
     /// the surface inside a door lay 0.11 to 0.21 m behind the wall of the model (task 43).
     /// The margin takes the frame of the door and the error of RoomPlan's edges. A judgment.
     public static let openingMarginMeters: Float = 0.10

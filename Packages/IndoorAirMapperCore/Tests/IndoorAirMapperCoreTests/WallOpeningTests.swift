@@ -5,11 +5,11 @@ import simd
 /// A sample whose ray meets a wall inside a door, a window, or an opening of the room model
 /// says nothing about the wall.
 ///
-/// The owner's room "Huddle": the wall that read 0.17 to 0.28 in four scans is 2.63 m wide and
+/// Room D of the owner's: the wall that read 0.17 to 0.28 in four scans is 2.63 m wide and
 /// holds a door of 1.83 by 2.42 m. What the depth sensor saw inside the door lies 0.11 to
 /// 0.21 m behind the wall of the model, above the door it lies on it. The wall opposite is
 /// nearly all door too (1.87 m of it, 2.50 m high). The room below is made up to that shape,
-/// with the numbers of samples of his four scans. Where his samples lay is not recorded.
+/// with the numbers of samples of the owner's four scans. Where those samples lay is not recorded.
 final class WallOpeningTests: XCTestCase {
     private let up = SIMD3<Float>(0, 1, 0)
     private let viewpoint = SIMD3<Float>(0, 1.3, 0)
@@ -125,7 +125,7 @@ final class WallOpeningTests: XCTestCase {
         var south: (count: Int, share: Double)
     }
 
-    /// The numbers of samples of his four scans. The share of the other two walls is his. Of
+    /// The numbers of samples of the owner's four scans. The share of the other two walls is theirs. Of
     /// the weak wall, 45 percent lie outside its door (the door is 55 percent of its area), of
     /// the wall opposite 40 percent. Those two numbers are made up.
     private let huddleScans = [
@@ -147,7 +147,7 @@ final class WallOpeningTests: XCTestCase {
 
     // MARK: - The four scans
 
-    func testTheFourScansOfTheHuddlePassWithTheSamplesOfItsDoorsLeftOut() throws {
+    func testTheFourScansOfRoomDPassWithTheSamplesOfItsDoorsLeftOut() throws {
         let model = try huddle()
         for scan in huddleScans {
             let result = ScanAlignmentCheck.evaluate(samples: samples(of: scan), geometry: model)

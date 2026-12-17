@@ -3,7 +3,7 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// Task b119: a vent the person tapped during the scan is a vent, whatever the rules for offering
-/// candidates say. Eli's basement, build 91 (2026-11-22): he tapped an outline and answered Not Sure;
+/// candidates say. The owner's basement, build 91 (2026-11-22): they tapped an outline and answered Not Sure;
 /// the trained detector had it at 0.98, facing down, 0.26 m under the ceiling (a register on the
 /// underside of a duct). At the end of the scan it was set aside as not on a room surface, so it was
 /// never listed and never kept. Made-up room with that case's numbers: 4 by 3 m, 2.5 m high.

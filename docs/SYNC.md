@@ -209,8 +209,8 @@ marks. The check alone isn't enough, so the person decides.
 
 #### Every picture starts marked to upload (task 107, the owner's decision of 2026-11-25)
 
-Eli: "the default for a picture is uploaded to LabKey, and only if the model flags it is it marked to not be uploaded."
-He decides this. It replaces the rule of tasks 88 to 102 that a picture without an answer of the checks stays on this
+The owner: "the default for a picture is uploaded to LabKey, and only if the model flags it is it marked to not be uploaded."
+The owner decides this. It replaces the rule of tasks 88 to 102 that a picture without an answer of the checks stays on this
 iPad until the person allows it.
 
 | Picture | Starts marked |
@@ -357,8 +357,8 @@ always has.
 
 #### Checking, never "couldn't check", until Review Pictures opens (task 102, build 97)
 
-Eli on build 97: "it says the iPad couldn't check 56 pictures. But I haven't opened them yet. It should check, not do a
-timeout until it's open, and then if it doesn't load in 5 seconds then timeout and fail." His flight log: the people
+The owner on build 97: "it says the iPad couldn't check 56 pictures. But I haven't opened them yet. It should check, not do a
+timeout until it's open, and then if it doesn't load in 5 seconds then timeout and fail." Their flight log: the people
 model's load started at launch, the scan started 22 seconds later, and 9 seconds into the scan "people check model
 unavailable: the practice prediction gave no usable answer". The practice input was an `MLMultiArray(shape:dataType:)`
 that was never filled; Apple's header for that initializer says "The contents of the object are left uninitialized; the
@@ -393,7 +393,7 @@ The checks start as early as they can (`PicturePrecheck`):
 
 #### Select All and Deselect All (task 102, the owner's decision of 2026-11-25)
 
-Eli: "Select all should mark every one as stays on this iPad. Deselect all should remove marks from everything making it
+The owner: "Select all should mark every one as stays on this iPad. Deselect all should remove marks from everything making it
 available to upload." And: "No clearing one at a time." A picture marked to stay on this iPad
 is the selected one on the grid (the lock and the outline), as a single tap already shows it. One small button sits
 beside the line of counts over the grid, as in Photos:
@@ -414,7 +414,7 @@ after a Deselect All shows the lock again before Done.
 On build 96 Review Pictures turned every picture its checks hadn't finished into "Will upload" after 5 seconds (build 92's
 choice), read the look ahead's answers only when it opened, and Done wrote every tile's mark as the person's decision,
 defaults included; `SyncPeopleBook.lets` trusted any "send". Tonight 6 pictures that had to stay went to the lab (2 with
-Eli's arm, 4 with text). Then (task 88; task 107 changed the first and third rows, see "Every picture starts marked to
+part of a person, 4 with text). Then (task 88; task 107 changed the first and third rows, see "Every picture starts marked to
 upload" above):
 
 | What | How |
@@ -427,7 +427,7 @@ upload" above):
 
 Until task 107 a people check that couldn't answer kept the picture whatever the text check said, so the screen skipped the
 text check for it; now the text check runs. `people-check.json` from build 96 and before has no `chosenByThePerson`, so it can't tell a tap from a default: every
-older "send" is treated as nobody's tap. Eli's choice for those ("Ask again"): reading a `people-check.json` of build 96
+older "send" is treated as nobody's tap. The owner's choice for those ("Ask again"): reading a `people-check.json` of build 96
 or before (no `chosenByThePerson`), a "send" the checks don't back up (a person or text found, or a check missing) becomes
 undecided, so the picture shows again on Review Pictures with its check marks on and the person decides once more. A
 "send" both checks back up stands, a "stays" is never undone, and the change is saved with the book's next write. A
@@ -453,7 +453,7 @@ can't be stopped halfway, but on the graphics chip it takes seconds, not 90. Tas
 a camera screen shows (`CameraOffGate`): a load waits before it starts reading the model file (a load tried again after
 a scan began), and every load waits before its practice prediction; the flight recorder says "people check model waits
 for the camera to stop before the practice prediction". A model file already being read when the scan starts is read
-to the end beside the camera (on Eli's iPad, build 97, the launch load took about 30 seconds and the scan started after
+to the end beside the camera (on the owner's iPad, build 97, the launch load took about 30 seconds and the scan started after
 22); only its practice waits. Holding the launch load back until no scan is likely was not done: no moment at launch says
 that reliably.
 

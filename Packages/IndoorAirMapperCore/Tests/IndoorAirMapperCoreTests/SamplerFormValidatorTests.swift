@@ -23,7 +23,7 @@ final class SamplerFormValidatorTests: XCTestCase {
     }
 
     /// Two samplers with one ID in a room cannot be told apart in samplers.csv (field finding,
-    /// room "Porch"), so a duplicate blocks Save.
+    /// room "Room A"), so a duplicate blocks Save.
     func testDuplicateIDIsCaseAndWhitespaceInsensitiveAndBlocking() {
         let issues = SamplerFormValidator.issues(for: values(id: "AE-104"), existingSamplerIDs: ["ae-104 "])
         XCTAssertEqual(issues, [.duplicateSamplerID("AE-104")])
@@ -50,7 +50,7 @@ final class SamplerFormValidatorTests: XCTestCase {
     }
 
     /// The owner's lab uses AerosolSense and InBios Apollo samplers, and since task 105 the OOTA
-    /// (designed by Ari Machtinger); anything else is typed. The usual sampler stays the default.
+    /// (designed by a member of the lab); anything else is typed. The usual sampler stays the default.
     func testKnownSamplerTypesAreTheLabsThreePlusOther() {
         XCTAssertEqual(SamplerFormValidator.knownSamplerTypes, ["AerosolSense", "Apollo", "OOTA", "Other"])
         XCTAssertEqual(SamplerFormValidator.defaultSamplerType, "AerosolSense")

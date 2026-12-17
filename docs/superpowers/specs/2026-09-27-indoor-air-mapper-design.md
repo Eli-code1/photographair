@@ -1,9 +1,9 @@
 # Indoor Air Mapper: Implementation Design
 
 Date: 2026-09-27
-Source spec: `docs/spec/indoor-air-mapper-spec.md` (Eli's 178 section build specification, referenced below as "spec §N")
+Source spec: `docs/spec/indoor-air-mapper-spec.md` (the owner's 178 section build specification, referenced below as "spec §N")
 
-This document does not restate the spec. It records the decisions needed to turn the spec into code, the answers Eli gave on 2026-09-27, and the places where the implementation differs from the spec's suggestions and why.
+This document does not restate the spec. It records the decisions needed to turn the spec into code, the answers the owner gave on 2026-09-27, and the places where the implementation differs from the spec's suggestions and why.
 
 ## 1. What we are building (understanding)
 
@@ -11,19 +11,19 @@ A native iPad app for field researchers. They scan a room with the iPad's LiDAR,
 
 Success means this path is reliable: scan, place sampler, mark HVAC, review in 3D, save, reopen, export (spec §171). Automation and airflow visuals are extras that must never put that path at risk (spec §135, §176).
 
-## 2. Eli's answers (2026-09-27)
+## 2. The owner's answers (2026-09-27)
 
 | Question | Answer | Consequence |
 |---|---|---|
 | iPadOS on the field iPad | iPadOS 26 | Minimum deployment target iPadOS 18.0 |
 | Signing | Hoped for a separate team | Signing lives in `Config/Signing.xcconfig`, with the team ID in a local file kept off GitHub. |
-| LiDAR iPad connected this session | No | Device checkpoints (spec §110) cannot be run by the agent. They are delivered as `docs/DEVICE-TEST-CHECKLIST.md` for Eli to run. |
+| LiDAR iPad connected this session | No | Device checkpoints (spec §110) cannot be run by the agent. They are delivered as `docs/DEVICE-TEST-CHECKLIST.md` for the owner to run. |
 | Optional extras | Airflow Level 1 streamlines, HVAC training-data capture | Both built. ARWorldMap relocalization and tap-to-place in the 3D review are NOT built. |
 
 ## 3. Environment facts that shaped the design
 
 - Xcode 26.6, Swift 6.3, iOS 26.5 SDK, XcodeGen 2.44.1 installed.
-- No iOS Simulator runtime was installed at the start of the session (Eli started installing one).
+- No iOS Simulator runtime was installed at the start of the session (the owner started installing one).
 - No LiDAR device available.
 
 So the design must let most of the app be tested on the Mac with no simulator and no device.
@@ -128,7 +128,7 @@ ARWorldMap relocalization, tap-to-place in review, multi-room merging with `Stru
 | Package logic | `swift test` on the Mac, test-first |
 | App compiles against the real iOS SDK | `xcodebuild build` for `generic/platform=iOS` with signing disabled |
 | Navigation, persistence, review, export UI | iPad simulator run, UI tests, screenshots (once the simulator runtime finishes installing) |
-| RoomPlan, raycast, Vision on live frames, share sheet to Files | NOT verifiable this session. `docs/DEVICE-TEST-CHECKLIST.md` lists the exact steps for Eli (spec §110, §160 to §169). |
+| RoomPlan, raycast, Vision on live frames, share sheet to Files | NOT verifiable this session. `docs/DEVICE-TEST-CHECKLIST.md` lists the exact steps for the owner (spec §110, §160 to §169). |
 
 The final report will state plainly which items were verified and which were only compiled.
 

@@ -4,7 +4,7 @@ import IndoorAirMapperCore
 
 /// Task 103, `-seedWallFootFloorVent` (debug builds): the demo classroom's second supply vent moved onto the floor
 /// at the foot of the east wall under the window, its middle a few millimeters behind the wall, as the scan can save
-/// a floor register that runs along a wall. Made-up numbers of the same shape as the owner's room (never his), so the
+/// a floor register that runs along a wall. Made-up numbers of the same shape as the owner's room (never theirs), so the
 /// screen tests of Review in 3D see a vent that sits half under a wall without a scan.
 @MainActor
 enum WallFootFloorVentSeeder {

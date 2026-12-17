@@ -2,7 +2,7 @@ import Foundation
 
 // Task 80: coming back to a room settles before it checks, and checks again quietly.
 //
-// Found in the field (the owner's room Huddle, build 66, 2026-10-15): the room was found 6.7 s
+// Found in the field (room D of the owner's, build 66, 2026-10-15): the room was found 6.7 s
 // after the come back began, the position check began 0.3 s later and failed, two seconds after
 // that ARKit put the origin back by 3 cm and 0.22 degrees, the check started over on its own and
 // passed 12 s later. The person saw about 23 s of "not ready" with a prompt. The samples of a

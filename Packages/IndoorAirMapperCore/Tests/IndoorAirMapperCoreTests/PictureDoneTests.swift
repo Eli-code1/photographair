@@ -5,7 +5,7 @@ import XCTest
 /// Task 88, the bug hunt of 2026-11-24 (the picture bug hunt, item 1): on build 96 Review Pictures turned every
 /// picture its checks hadn't finished into "Will upload" after 5 seconds, read the look ahead's answers only at opening,
 /// and Done wrote every tile's mark as the person's decision, defaults included. Six pictures that had to stay (two with
-/// Eli's arm, four with text) went to the lab. Answers that come while the screen is open are picked up, Done keeps the
+/// part of a person, four with text) went to the lab. Answers that come while the screen is open are picked up, Done keeps the
 /// person's own taps apart from the defaults, and the checks' answers hold a picture even under a send decision unless the
 /// person tapped that picture. Task 107 (the owner's decision of 2026-11-25): an unchecked picture is marked to upload,
 /// and Done saves it so; a late flag still holds it (PictureUploadByDefaultTests).
@@ -214,7 +214,7 @@ final class PictureDoneTests: XCTestCase {
     }
 }
 
-/// Task 88, Eli's choice for older decisions ("Ask again"): builds up to 96 couldn't tell a tap from a default, so an
+/// Task 88, the owner's choice for older decisions ("Ask again"): builds up to 96 couldn't tell a tap from a default, so an
 /// older "send" the checks don't back up becomes undecided. The picture shows again in Review Pictures with its check
 /// marks on, and the person decides once more.
 final class OlderSendDecisionsTests: XCTestCase {

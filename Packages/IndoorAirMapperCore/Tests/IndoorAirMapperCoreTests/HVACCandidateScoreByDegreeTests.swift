@@ -39,7 +39,7 @@ final class HVACCandidateScoreByDegreeTests: XCTestCase {
         XCTAssertGreaterThan(often.total, seldom.total)
     }
 
-    /// His wooden floor register: 0.31 by 0.07 m, grille 0.46. The register rule of task 33b now
+    /// The owner's wooden floor register: 0.31 by 0.07 m, grille 0.46. The register rule of task 33b now
     /// takes a grille of 0.35, and a register's short side is not "too small".
     func testAFloorRegisterWithAGrilleOfThirtyFiveIsARegisterAndNotTooSmall() {
         let register = HVACCandidate(

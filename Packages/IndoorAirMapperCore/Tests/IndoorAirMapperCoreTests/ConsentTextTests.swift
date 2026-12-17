@@ -295,7 +295,7 @@ final class ConsentTextTests: XCTestCase {
         XCTAssertTrue(text.contains("A no is never sent"))
     }
 
-    /// Task 94 (code audit STORE-8, Eli's choice (a), 2026-11-25): pictures kept on the iPad are in its own backup too.
+    /// Task 94 (code audit STORE-8, the owner's choice (a), 2026-11-25): pictures kept on the iPad are in its own backup too.
     func testThePolicySaysTheIPadsOwnBackupHoldsThePictures() throws {
         XCTAssertTrue(try policy().contains("Pictures kept on this iPad are also in the iPad's own iCloud or computer backup, if you use one."))
     }

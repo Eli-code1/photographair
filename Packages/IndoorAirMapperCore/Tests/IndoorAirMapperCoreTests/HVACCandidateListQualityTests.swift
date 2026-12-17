@@ -77,7 +77,7 @@ final class HVACCandidateListQualityTests: XCTestCase {
         XCTAssertTrue(build([cable], geometry: nil).isEmpty)
     }
 
-    /// His floor registers read a normal y of 0.37 to 0.66: the register lies on the floor and is scored so.
+    /// The owner's floor registers read a normal y of 0.37 to 0.66: the register lies on the floor and is scored so.
     /// Task b115: when the slant is a plane fit through four corners, it is a slanted face low on the wall and keeps
     /// its facing, and it is scored and named exactly as before. A center hit gets the floor's facing, as before.
     func testAFloorRegisterSeenAtASlantIsListedOnTheFloorWithoutTheFloorPenalty() throws {
@@ -168,7 +168,7 @@ final class HVACCandidateLongShapeTests: XCTestCase {
         XCTAssertEqual(HVACCandidateSelection.select([jamb], geometry: try geometry()).setAside.map(\.reason), [.onWindowOrDoor])
     }
 
-    /// His register is 0.32 by 0.06 m, a ratio of 0.19: long, and a vent.
+    /// The owner's register is 0.32 by 0.06 m, a ratio of 0.19: long, and a vent.
     func testALongRegisterIsKept() throws {
         let register = candidate(SIMD3(0.5, 0.01, -1.3), normal: SIMD3(0, 1, 0), width: 0.32, height: 0.06)
         XCTAssertEqual(HVACCandidateSelection.select([register], geometry: try geometry()).kept.map(\.id), [register.id])

@@ -3,10 +3,10 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// Task 67 (review C, finding 2): the low wall return behind the owner's futon was seen 59 times
-/// (C4308074) and set aside as onFurniture, because RoomPlan's sofa box reaches the wall. A
+/// and set aside as onFurniture, because RoomPlan's sofa box reaches the wall. A
 /// candidate on a wall (its normal within 20 degrees of horizontal) whose center is within 0.15 m
 /// of a wall stays, even inside a furniture box. Made-up room with the futon case's numbers
-/// (measured in the owner's room model, not his data): 4 m wide (x -2...2), 3 m long
+/// (measured in the owner's room model, not their data): 4 m wide (x -2...2), 3 m long
 /// (z -1.5...1.5), 2.5 m high; a sofa box 2.05 by 0.90 by 0.90 m standing on the floor whose back
 /// reaches 0.0007 m past the wall at z -1.5; the return's center 0.002 m off that wall and 0.11 m
 /// above the floor, inside the box, its normal 19.5 degrees above level and 2.7 degrees beside the

@@ -186,7 +186,7 @@ free of virus ("use the new rate if they are used in the same way"); with house 
 screen, and the export says why. The time in the room comes from the form (`CO2AirExchange.visits`): each visit, from
 a row with people to the row where the count drops to 0, is its own (start, end) in CAiMIRA's `SpecificInterval` for
 both the infected person and the others, and the air runs at the one rate from the first arrival to the end of the
-last visit, gaps included (task 97, Eli's choice "Separate visits"). CAiMIRA itself integrates the dose over every
+last visit, gaps included (task 97, the owner's choice "Separate visits"). CAiMIRA itself integrates the dose over every
 presence interval and lets the concentration fall while nobody is in (`population_state_change_times`,
 `_long_range_normed_exposure_between_bounds`; checked against its source). `CaimiraFixtureTests` already compares the
 port's dose, probability and concentration with CAiMIRA 4.19.0's own output for fixtures with several presence
@@ -207,10 +207,10 @@ vaccine host immunity tables and the weather data (the app has its own outside t
 ## How the port is checked
 
 The oracle `Scripts/caimira-oracle/make_fixtures.py` runs the real package (version 4.19.0, installed in
-`/Users/eli/Downloads/roomMapper-tools/caimira-venv`, Python 3.13) and writes one JSON per case into
+`<tools folder>/caimira-venv`, Python 3.13) and writes one JSON per case into
 `Packages/IndoorAirMapperCore/Tests/IndoorAirMapperCoreTests/Fixtures/caimira/`. Run it from the repository root:
 
-    /Users/eli/Downloads/roomMapper-tools/caimira-venv/bin/python -I Scripts/caimira-oracle/make_fixtures.py
+    <tools folder>/caimira-venv/bin/python -I Scripts/caimira-oracle/make_fixtures.py
 
 (`--probe` prints the Monte Carlo spread and writes nothing.) Each fixture holds the case's inputs, and three sets of
 CAiMIRA's numbers at a dozen time points (the concentration, the cumulative dose, the probability of infection, the

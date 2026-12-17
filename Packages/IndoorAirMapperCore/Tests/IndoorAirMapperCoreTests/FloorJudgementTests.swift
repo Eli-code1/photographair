@@ -4,7 +4,7 @@ import simd
 
 /// The floor is judged only when it was seen.
 ///
-/// From the owner's scan of the room "Guest": every wall direction had 0.85 to 0.97 of its
+/// From the owner's scan of room B: every wall direction had 0.85 to 0.97 of its
 /// samples on the walls, and the scan was called suspect because the floor seemed to lie 0.20 m
 /// from the floor of the room model. That was judged from 7 samples.
 final class FloorJudgementTests: XCTestCase {
@@ -57,7 +57,7 @@ final class FloorJudgementTests: XCTestCase {
     }
 
     func testSevenLowPointsUnderAFloorThatWasSeenDoNotStandForTheFloor() {
-        // The other reading of his 7 samples: points under the floor, as a glossy floor or
+        // The other reading of those 7 samples: points under the floor, as a glossy floor or
         // the edge of the range of the sensor gives them, and the floor itself seen well.
         let model = classroom()
         let seen = walls(model) + level(9, at: -0.2, model) + level(300, at: 0, model) + level(80, at: 0.74, model)
@@ -222,8 +222,8 @@ final class FloorJudgementTests: XCTestCase {
         XCTAssertTrue(text.contains("\"floorWasJudged\":false"), text)
     }
 
-    func testTheScanOfTheGuestRoomAsItsFileHasIt() throws {
-        // His file: suspect for the floor, judged from 7 samples. The verdict of a file is
+    func testTheScanOfRoomBAsItsFileHasIt() throws {
+        // The file: suspect for the floor, judged from 7 samples. The verdict of a file is
         // never made better. What the rule of today says about its numbers: the walls agree,
         // and 7 samples are no floor to judge by.
         let json = Data(#"""

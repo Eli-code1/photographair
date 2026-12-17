@@ -15,7 +15,7 @@ public struct FeatureFlags: Codable, Equatable, Sendable {
     public var scanVentHighlights: Bool
     /// Task 59, Diagnostics only: the trained vent detector proposes candidate boxes next to the
     /// rectangle search (`HVACDetectorSettings`). Task 60: on by default, the owner's decision
-    /// ("Bring in the trained detector please!!"), though on his real crops it fired on junk too and
+    /// ("Bring in the trained detector please!!"), though on the owner's real crops it fired on junk too and
     /// it was not yet measured on real camera images. The Diagnostics switch turns it off.
     public var ventDetector: Bool
     /// Task 59, Diagnostics only: a scan saves one camera picture every 2 seconds into the room

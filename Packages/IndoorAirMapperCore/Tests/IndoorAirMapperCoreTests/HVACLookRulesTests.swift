@@ -32,10 +32,10 @@ final class HVACLookRulesTests: XCTestCase {
 
     func testALikelyOutlineNeedsALookOfOneHalfWhenALookExists() {
         XCTAssertTrue(HVACLikelyCandidateRule.isLikely(vent(sightings: 5, ventLook: 0.5), level: .medium), "0.5 is enough")
-        XCTAssertTrue(HVACLikelyCandidateRule.isLikely(vent(sightings: 5, ventLook: 0.55), level: .medium), "485C1AD3, 0.55")
+        XCTAssertTrue(HVACLikelyCandidateRule.isLikely(vent(sightings: 5, ventLook: 0.55), level: .medium), "a vent, 0.55")
         XCTAssertFalse(HVACLikelyCandidateRule.isLikely(vent(sightings: 5, ventLook: 0.49), level: .medium), "just under is not")
-        XCTAssertFalse(HVACLikelyCandidateRule.isLikely(vent(sightings: 5, ventLook: 0.45), level: .medium), "the round ceiling thing, AB71B842")
-        XCTAssertFalse(HVACLikelyCandidateRule.isLikely(vent(sightings: 14, ventLook: 0.16), level: .high), "the drum pedals, 1C9EFDDB")
+        XCTAssertFalse(HVACLikelyCandidateRule.isLikely(vent(sightings: 5, ventLook: 0.45), level: .medium), "the round ceiling thing")
+        XCTAssertFalse(HVACLikelyCandidateRule.isLikely(vent(sightings: 14, ventLook: 0.16), level: .high), "the drum pedals")
     }
 
     func testWithoutALookTheLikelyRuleIsAsBefore() {
@@ -73,7 +73,7 @@ final class HVACLookRulesTests: XCTestCase {
         func points(_ look: Double?) -> Int? {
             scorer.score(vent(sightings: 14, seenByDetector: 26, confidence: 0.98, ventLook: look), context: RoomSpatialContext()).components["ventDetector"]
         }
-        XCTAssertNil(points(0.16), "the drum pedals, 1C9EFDDB")
+        XCTAssertNil(points(0.16), "the drum pedals")
         XCTAssertNil(points(0.29), "just under is not")
         XCTAssertEqual(points(0.3), 20)
         XCTAssertEqual(points(0.85), 20)

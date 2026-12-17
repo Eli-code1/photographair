@@ -2,7 +2,7 @@
 # Sends the archive build/PhotographAir.xcarchive to App Store Connect.
 #
 # This is the ONLY script that sends anything. It asks before it does, and it is run by the owner
-# or on his word. Before the first upload the app record must exist in App Store Connect
+# or on their word. Before the first upload the app record must exist in App Store Connect
 # (the owner's release steps, kept off GitHub).
 set -euo pipefail
 cd "$(dirname "$0")/.."

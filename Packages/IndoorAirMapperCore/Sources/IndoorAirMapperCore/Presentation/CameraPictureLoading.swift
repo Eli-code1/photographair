@@ -5,7 +5,7 @@ import Foundation
 /// From the owner's iPad on 2026-11-28 (build 103): the CO2 sensor's camera screen read 0.000 in
 /// its first three ticks while frames arrived, then the app drew its own picture
 /// (`OwnCameraPicture`), so the screen was black for about three seconds as it opened. The owner
-/// asked for a spinner while it is black, so he knows the camera is coming.
+/// asked for a spinner while it is black, so they know the camera is coming.
 ///
 /// The spinner shows from the opening (after a short moment, so a picture that is there at once
 /// never flashes one) until the picture really shows: a reading of RealityKit's picture at or above

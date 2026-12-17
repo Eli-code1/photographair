@@ -20,7 +20,7 @@ final class PicturePersonRuleTests: XCTestCase {
     }
 
     /// Task 102: an answer with numbers that aren't numbers (leftover memory in an input nobody filled gave one on
-    /// Eli's iPad) is no answer, never "no people", and the flight recorder says how many there were.
+    /// The owner's iPad) is no answer, never "no people", and the flight recorder says how many there were.
     func testNaNLogitsAreNoAnswerAndTheReasonCountsThem() {
         let logits: [Float] = [.nan, -2, .nan, 1, .infinity, -.infinity]
         XCTAssertNil(PicturePersonRule.bestPersonConfidence(personLogits: logits))

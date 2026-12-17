@@ -6,7 +6,7 @@ import simd
 ///
 /// The owner: "if there are yellow errors that aren't that big of a deal like the wall off
 /// can we please have save be the default and not freak out users if it's not that big of a
-/// problem". His scan of the room "Example" was called suspect for the height of the floor
+/// problem". The owner's scan of the room "Example" was called suspect for the height of the floor
 /// (97 samples, 0.357 m under the floor of the room model) while all four wall directions had
 /// 0.75 to 0.84 of their samples on their walls.
 final class ScanFindingsTests: XCTestCase {
@@ -14,7 +14,7 @@ final class ScanFindingsTests: XCTestCase {
     private let up = SIMD3<Float>(0, 1, 0)
     private let viewpoint = SIMD3<Float>(0.3, 1.3, -0.2)
 
-    // MARK: - His three scans, as their files have them
+    // MARK: - The owner's three scans, as their files have them
 
     private func stored(_ json: String) throws -> ScanAlignmentResult {
         try JSONDecoder().decode(ScanAlignmentResult.self, from: Data(json.utf8))
@@ -81,7 +81,7 @@ final class ScanFindingsTests: XCTestCase {
         XCTAssertEqual(shown.actionsUnderMore, [.scanAgain])
     }
 
-    func testTheGuestRoomHasAFloorThatWasHardlySeenAndNothingOnTheFirstView() throws {
+    func testRoomBHasAFloorThatWasHardlySeenAndNothingOnTheFirstView() throws {
         let result = try guest()
         XCTAssertEqual(ScanFindings.today(of: result), [.floorNotJudged])
         XCTAssertEqual(ScanFindings.kindToday(of: result), .small)
@@ -114,7 +114,7 @@ final class ScanFindingsTests: XCTestCase {
         XCTAssertEqual(result.verdict, .suspect)
         XCTAssertEqual(result.reason, .floorHeightDoesNotMatch)
         XCTAssertEqual(ScanAlignmentCheck.verdictToday(of: result), .suspect)
-        XCTAssertNil(result.findingKind, "his file was written before the kind existed")
+        XCTAssertNil(result.findingKind, "the file was written before the kind existed")
     }
 
     // MARK: - Live

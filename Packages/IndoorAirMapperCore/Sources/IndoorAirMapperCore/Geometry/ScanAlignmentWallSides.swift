@@ -3,7 +3,7 @@ import simd
 
 // Where the samples of a wall direction lie, and which of them say nothing about the wall.
 //
-// Found in the owner's room "Huddle" (task 43): one wall read 0.17 to 0.28 of its samples on
+// Found in room D of the owner's (task 43): one wall read 0.17 to 0.28 of its samples on
 // its walls in four scans, while the other walls and the floor agreed. That wall is 2.63 m wide
 // and holds a door of 1.83 by 2.42 m. The vent finder saw the surface inside the door 0.11 to
 // 0.21 m behind the wall of the room model, and the wall above the door on it. The check

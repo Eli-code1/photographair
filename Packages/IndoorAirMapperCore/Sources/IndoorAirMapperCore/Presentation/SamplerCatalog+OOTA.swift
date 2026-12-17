@@ -28,7 +28,7 @@ extension SamplerCatalog {
     /// The assembled body as drawn: 126 by 126 mm from the CAD rim edges, 70 mm deep estimated from the
     /// poster's side views. Provisional until a unit is measured.
     static let ootaProvisionalSize = SIMD3<Float>(0.126, 0.126, 0.070)
-    /// The filter's exposed diameter, from Ari's research day poster.
+    /// The filter's exposed diameter, from the designer's research day poster.
     static let ootaFilterDiameter: Float = 0.0395
 
     private enum OOTAColor {

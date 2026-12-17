@@ -1,6 +1,6 @@
 # CO2 placement check in PhotographAir
 
-Written 2026-10-27 from "CO2-Informed Air Sampler Placement: Field Protocol" (Hailey, 2026-10-23), for the owner to
+Written 2026-10-27 from "CO2-Informed Air Sampler Placement: Field Protocol" (the lab's protocol, 2026-10-23), for the owner to
 correct before anything is built. The protocol's own words for what this is: CO2-informed placement and room-mixing
 screening, never "where viruses gather". The app says the same.
 

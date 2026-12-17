@@ -3,7 +3,7 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// Task 40: the groups of slats of one register lie in a row, in one plane, with the same height
-/// and small gaps. His register is about 0.32 by 0.06 m; its groups were measured 0.07 by 0.17 m.
+/// and small gaps. The owner's register is about 0.32 by 0.06 m; its groups were measured 0.07 by 0.17 m.
 final class HVACPartUnionTests: XCTestCase {
     private let up = SIMD3<Float>(0, 1, 0)
     private let along = SIMD3<Float>(1, 0, 0)
@@ -96,7 +96,7 @@ final class HVACPartUnionTests: XCTestCase {
         )
     }
 
-    /// His register as the old settings saw it: 80 sightings, each of one group of slats, never the
+    /// The owner's register as the old settings saw it: 80 sightings, each of one group of slats, never the
     /// whole. The groups are 0.15 m apart, so the tracker takes them for one thing.
     func testARegisterSeenOnlyAsItsGroupsOfSlatsIsTheSizeOfTheirUnion() throws {
         var tracker = HVACCandidateTracker()

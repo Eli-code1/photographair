@@ -266,7 +266,7 @@ extension PositionCheckRuleTests {
     func testOneWallOfBookcasesDoesNotFailAGoodFrame() {
         // The wall with the bookcases has 45 percent on it, the others 85.
         // Changed with task 38: the scan itself is aligned now, because the wall opposite to
-        // the bookcases agrees (the owner's scan of "Bath" was such a room, and was called
+        // the bookcases agrees (the owner's scan of room C was such a room, and was called
         // suspect for it). What this test is about holds as before: the position check later
         // passes.
         let model = classroom()
@@ -348,7 +348,7 @@ extension PositionCheckRuleTests {
 
     func testTheCheckOfAScanJudgesEveryWallDirectionByItselfToo() {
         // Changed with task 38. Before: one wall at 40 percent with the wall opposite at 90
-        // was suspect. The owner's scan of "Bath" was such a room, and that was a false alarm:
+        // was suspect. The owner's scan of room C was such a room, and that was a false alarm:
         // one wall alone is a wall with things in front of it. The directions are still
         // judged one by one, and the wall is named as cluttered.
         let model = classroom()

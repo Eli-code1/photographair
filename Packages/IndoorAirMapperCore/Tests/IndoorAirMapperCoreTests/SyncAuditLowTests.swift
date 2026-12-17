@@ -8,11 +8,11 @@ final class SyncAuditLowTests: XCTestCase {
 
     func testTheSharingLineSaysTheApprovalAlsoCountsForLabKey() {
         XCTAssertTrue(PictureReviewText.confirmSharing.contains("upload to LabKey"), PictureReviewText.confirmSharing)
-        // Task 102 (Eli: "is uploaded to the lab later", not "goes to the lab later").
+        // Task 102 (the owner: "is uploaded to the lab later", not "goes to the lab later").
         XCTAssertTrue(PictureReviewText.confirmSharing.contains("if this room is uploaded to the lab later"), PictureReviewText.confirmSharing)
     }
 
-    /// Task 102: Eli wants "is uploaded to the lab later" wherever a text says something goes to the lab later.
+    /// Task 102: the owner wants "is uploaded to the lab later" wherever a text says something goes to the lab later.
     func testNoTextSaysSomethingGoesToTheLabLater() {
         let pattern = try! NSRegularExpression(pattern: "\\b(go|goes|going|gone|went) to (the lab|LabKey) later", options: [.caseInsensitive])
         for text in AppMessage.allCases.flatMap(\.texts) + PictureReviewText.allTexts {

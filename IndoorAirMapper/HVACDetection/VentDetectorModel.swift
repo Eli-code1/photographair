@@ -79,7 +79,7 @@ final class VentDetectorModel: @unchecked Sendable {
         // took 5.0 s (the system prepares the model for its chips), as long as the 5 s detection timer; after it,
         // a prediction takes well under a second.
         // Task 102: on a plain mid grey picture, never on the leftover memory of a new MLMultiArray (Core ML doesn't fill
-        // it; the people model's practice on such memory gave no usable answer on Eli's iPad).
+        // it; the people model's practice on such memory gave no usable answer on the owner's iPad).
         let practice = try RFDETRPracticeInput.make()
         _ = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: [input: MLFeatureValue(multiArray: practice)]))
         return Loaded(model: model, input: input, boxes: boxes, scores: scores)

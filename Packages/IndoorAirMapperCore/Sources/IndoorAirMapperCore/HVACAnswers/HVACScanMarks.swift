@@ -94,9 +94,9 @@ public enum HVACScanMarks {
         "\(groupName) (\(count))"
     }
 
-    /// Task 86 (Eli's build 96 test in Frog, 2026-11-24: the vent he tapped during the scan was missing from Review in
+    /// Task 86 (the owner's build 96 test in room A, 2026-11-24: the vent they tapped during the scan was missing from Review in
     /// 3D, because the check after the scan said the walls did not line up and the tapped vent waited for Continue
-    /// Anyway; his choice: "Always keep tapped vents"): a vent tapped during the scan is saved even while placing
+    /// Anyway; their choice: "Always keep tapped vents"): a vent tapped during the scan is saved even while placing
     /// waits. Its place comes from the same scan as the room model. Every other candidate still waits for placing.
     public static func maySave(isMarkedDuringScan: Bool, placingAllowed: Bool) -> Bool {
         isMarkedDuringScan || placingAllowed

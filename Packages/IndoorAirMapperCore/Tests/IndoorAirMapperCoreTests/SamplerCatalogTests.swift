@@ -384,7 +384,7 @@ final class SamplerCatalogTests: XCTestCase {
     /// Only the Apollo body (owner's calipers) is sized from a source. The AerosolSense parts are measured on the owner's
     /// photos, scaled by the listing's width, so they are estimates too. Everything else is by eye.
     func testEveryEstimatedDimensionIsFlagged() {
-        // The OOTA's filter: the exposed diameter on Ari's research day poster (task 105).
+        // The OOTA's filter: the exposed diameter on the designer's research day poster (task 105).
         let sourced: Set<String> = ["apollo.body", "oota.filter"]
         for description in known {
             for part in description.parts {

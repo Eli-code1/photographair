@@ -82,7 +82,7 @@ struct HVACCandidateConfirmSheet: View {
                         Text(row.placeAndSizeText)
                             .accessibilityIdentifier("hvacConfirm.placeAndSize")
                         if mayNotBeVent {
-                            // What the user should know before he decides: a calm line (task 39).
+                            // What the user should know before they decide: a calm line (task 39).
                             Text(VentSuggestionText.mayNotBeVent)
                                 .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
                         }

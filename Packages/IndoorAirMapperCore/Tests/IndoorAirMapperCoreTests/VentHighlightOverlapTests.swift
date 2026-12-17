@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 82 (Eli, 2026-11-24, after two scans with the new model: "can you prevent overlapping boundary boxes, just
+/// Task 82 (the owner, 2026-11-24, after two scans with the new model: "can you prevent overlapping boundary boxes, just
 /// show one"): outlines that cover the same spot in the picture are drawn once. The one kept is the marked one, else
 /// a sure one over a likely one, else the bigger one (the whole vent rather than a slat of it).
 final class VentHighlightOverlapTests: XCTestCase {

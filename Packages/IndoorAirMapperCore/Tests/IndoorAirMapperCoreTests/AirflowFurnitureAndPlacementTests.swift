@@ -121,7 +121,7 @@ final class AirflowFurnitureAndPlacementTests: XCTestCase {
         XCTAssertEqual(result.ventNotes?.map(\.kind), [.coveredByFurniture])
     }
 
-    // MARK: The owner's room "Frog", second report
+    // MARK: Room A of the owner's, second report
 
     func testCoveredNoteReadsPlainly() {
         XCTAssertEqual(ReviewAirflowText.noteText(.coveredByFurniture), "Furniture covers this vent, so its air is drawn only a short way.")

@@ -105,7 +105,7 @@ final class PicturePrecheckTests: XCTestCase {
         XCTAssertNil(PicturePrecheckRule.nextRoom(left: [], waitedFor: [c]))
     }
 
-    /// Review A: a pass waits for the people model's first load at most 120 s, the same as a check. Task 102 (Eli, build
+    /// Review A: a pass waits for the people model's first load at most 120 s, the same as a check. Task 102 (the owner, build
     /// 97: "It should check, not do a timeout until it's open"): after that wait the pictures are still being checked,
     /// never "couldn't check"; only a model the iPad gave up on counts as unavailable (`PeopleModelRetryTests`).
     func testTheLongestWaitForThePeopleModelIsTwoMinutes() {
@@ -359,7 +359,7 @@ final class PicturePrecheckTests: XCTestCase {
     }
 
     /// Task 102: a people check that waits for its model (still loading, or failed and to be tried again) is not a
-    /// picture no check could read. Build 97 counted all 56 of Eli's pictures as "couldn't check" that way and never
+    /// picture no check could read. Build 97 counted all 56 of the owner's pictures as "couldn't check" that way and never
     /// looked at them again this launch. The picture keeps no answer and the next pass looks again.
     func testAPeopleCheckWaitingForItsModelIsNotAPictureNoCheckCouldRead() async throws {
         let directory = try makeRoom()

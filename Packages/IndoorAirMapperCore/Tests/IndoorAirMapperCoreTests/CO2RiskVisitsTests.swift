@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 97, Eli's choice "Separate visits": each visit on the form is its own time in the room for CAiMIRA, so the air
+/// Task 97, the owner's choice "Separate visits": each visit on the form is its own time in the room for CAiMIRA, so the air
 /// clears between a morning and an afternoon visit. `riskHours` stays the sum of the visits.
 final class CO2RiskVisitsTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)

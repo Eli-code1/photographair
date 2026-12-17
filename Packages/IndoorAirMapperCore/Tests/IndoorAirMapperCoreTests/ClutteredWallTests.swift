@@ -4,7 +4,7 @@ import simd
 
 /// One wall direction that fails is clutter when the wall opposite agrees.
 ///
-/// From the owner's scan of the room "Bath": the four wall directions had 0.90, 0.79, 0.29,
+/// From the owner's scan of room C: the four wall directions had 0.90, 0.79, 0.29,
 /// and 0.98 of their samples on the walls. The scan was called suspect for the one with 0.29.
 /// The wall opposite to it had 0.90. A frame that is shifted along one axis moves BOTH walls
 /// across that axis off the room model, and a frame that is turned moves all of them. One wall
@@ -72,7 +72,7 @@ final class ClutteredWallTests: XCTestCase {
 
     // MARK: - The owner's numbers
 
-    /// The shares of the scan of "Bath", on the walls of the test room: east 0.90, north 0.79,
+    /// The shares of the scan of room C, on the walls of the test room: east 0.90, north 0.79,
     /// west 0.29, south 0.98, with the numbers of samples the scan had.
     private func bath(_ model: RoomGeometry) -> [ScanAlignmentSample] {
         room(model, count: { wall in
@@ -104,7 +104,7 @@ final class ClutteredWallTests: XCTestCase {
     }
 
     func testTheNumbersOfTheFileOfTheBathAreAlignedByTheRuleOfToday() throws {
-        // The file as it is on his iPad, without the ID of the room.
+        // The file as it is on the owner's iPad, without the ID of the room.
         let json = Data(#"""
         {"agreeingCount":706,"anchorSampleCount":0,"depthSampleCount":1809,"directions":[
         {"agreeingCount":166,"facingDegrees":66.44110228340591,"sampleCount":184},

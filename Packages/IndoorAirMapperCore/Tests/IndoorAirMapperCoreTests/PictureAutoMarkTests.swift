@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 102 (Eli, build 97: "pictures should be automarked to be uploaded unless someone chooses to have them stay on
+/// Task 102 (the owner, build 97: "pictures should be automarked to be uploaded unless someone chooses to have them stay on
 /// iPad"). A picture both checks found clean is marked to upload with no tap, and Done lets it go. Task 107 (the owner's
 /// decision of 2026-11-25): so is one without an answer of the checks; only one with a person or writing stays unless the
 /// person taps it (docs/SYNC.md).

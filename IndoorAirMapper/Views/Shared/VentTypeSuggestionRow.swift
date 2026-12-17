@@ -16,7 +16,7 @@ struct VentTypeSuggestionRow: View {
         VStack(alignment: .leading, spacing: 6) {
             if let suggestion {
                 if suggestion.likelihood == .unlikelyVent {
-                    // What the user should know before he decides: a calm line (task 39).
+                    // What the user should know before they decide: a calm line (task 39).
                     Text(VentSuggestionText.mayNotBeVent)
                         .accessibilityIdentifier("ventSuggestion.mayNotBeVent")
                 }

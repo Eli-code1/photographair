@@ -438,7 +438,7 @@ final class UserTextWordsTests: XCTestCase {
         for request in [WorldFrameTexts.Request.forTheFloor, .toLookAround] {
             texts.append(WorldFrameTexts.verifyingMessage(asking: request))
         }
-        texts.append(RoomResemblance.question(originalName: "Porch"))
+        texts.append(RoomResemblance.question(originalName: "Room A"))
         texts.append(ScanRules.scanAgainNote(canCheckPosition: false))
         texts.append(ScanRules.failsTodaysCheckNote)
         let floor = ScanAlignmentResult(

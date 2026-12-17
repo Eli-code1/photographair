@@ -125,7 +125,7 @@ and the real floor agree with the saved room model (rule 11).
 9. **Do not add or remove the anchor named `IndoorAirMapper.scanFrameOrigin`.**
 10. **A room is never scanned again in place once it has annotations.** `ScanFlowModel.prepare` and again
    `start` enforce this (`ScanRules.canRescanInPlace`), also after Scan Again on the scan-finished screen. Do not
-   work around it. The one exception (task 91, audit C2, Eli: "redo vents but make sure the user knows that they've
+   work around it. The one exception (task 91, audit C2, the owner: "redo vents but make sure the user knows that they've
    been renewed"): the vents tapped during the scan being replaced (`markedDuringScan`, saved at or after that scan,
    `ScanRules.rescanRenewal`) and untouched since (still placed by the scan, no note, no measured velocity, flow,
    temperature or pressure) are renewed with it, and the airflow estimate goes aside with them (settings stay). They are set aside with the scan, the guidance says "Tap the vents
@@ -685,7 +685,7 @@ Two things were changed after the scans of two rooms were called suspect that we
   a come back on 205 of 245 wall samples in two directions and 19 floor samples
   (`FloorlessPositionCheckTests`).
 
-Task 43 (the owner's room "Huddle", four scans in seven minutes, three called serious and the
+Task 43 (room D of the owner's, four scans in seven minutes, three called serious and the
 fourth small). One wall read 0.23, 0.23, 0.17, and 0.28 of its samples on its walls while the
 other walls read 0.62 to 0.95 and the floor agreed within 3 cm. That wall is 2.63 m wide and
 holds a door of 1.83 by 2.42 m. On the room model of the last scan the vent finder saw the
@@ -769,7 +769,7 @@ one wall was seen and a quarter or more of what stands in front of that wall lan
 while two other axes are clean. At scan time a shift is not expected (one session).
 
 Task 125 (the owner, 2026-11-27: "please investigate whether we can do things to minimize the scan again
-message showing up"). His bedroom "Beide" was called serious by build 101: a bed with pillows and two small
+message showing up"). A bedroom of the owner's was called serious by build 101: a bed with pillows and two small
 cabinets along the wall that faces 3 degrees, a desk and a sofa along the walls that face 183. Those two
 walls had 31 and 48 percent on them, their misses 0.36 and 0.43 m in front of them in the median and about a
 tenth behind; the other axis had 55 and 86 percent and the floor agreed within 3 cm. A come back a minute
@@ -828,7 +828,7 @@ The logged checks of builds 88 to 101, as made-up rooms with the same numbers pe
 | Developer copy, 2026-11-25 01:27 | serious | serious (79 has half its misses 1.9 m behind it, its opposite unseen) |
 | Developer copy, 2026-11-25 01:44 | small | small |
 | 2026-11-26 21:37 and 2026-11-27 20:08 ("Tester") | small | small |
-| 2026-11-27 20:10 ("Beide") | serious | old file: unchanged (serious); fresh scan of that shape: small (3 and 183 cluttered) |
+| 2026-11-27 20:10 (room G) | serious | old file: unchanged (serious); fresh scan of that shape: small (3 and 183 cluttered) |
 | The 6 that passed (2026-11-19, 2026-11-20, 2026-11-24 twice, 2026-11-25 twice) | aligned | aligned |
 
 Since task 39 every finding has a kind (`ScanFindings` in the package, the one place that
@@ -1044,7 +1044,7 @@ What every check and every scan now records, and the other fixes of the two audi
 | Samples well in front of their wall after the fit (more than 10 cm into the room) are taken for furniture along it and left out, as long as most of the wall is on it; a facing that still disagrees is left out only when its opposite wall isn't in view, and with both walls of an axis in view and one of them off, the estimate cannot tell (review M1) | S4; `FrameCorrection.samplesInFrontLeftOut` |
 | Each position placed with the camera after a check, and the CO2 sensor's place, keep how the frame was lined up (`frameAlignment`: appliedAndKept, appliedAndTakenBack or none, the size measured, the residual, the evidence, the reason), in `annotations.json`, `co2-sessions.json` and the export; the README says how well later visits line up and names `scanFrameOffset`. A correction kept earlier in the visit stays the record while it is in force (review m2) | flow audit M2; `FrameAlignmentRecord`, `ARSessionManager.frameWasLinedUp`, `AnnotationEditor.setFrameAlignment` |
 | The floor shift of a visit is the median of what its passed checks found, from 1.5 cm (one look reads the floor to about 2 cm); readings start over when a correction is kept | S6; `FloorReadings` |
-| The corner view (Eli's usual one) in a measured room: when the estimate is weak only because an axis it moves along by more than 3 cm rests on one wall, the check asks once, in its line, "Look at the wall behind you for a moment so the iPad can line the room up" (behind you, on your left, on your right, in front of you, or across the room, from the way the camera looks), keeps estimating, and applies the estimate as usual once it is strong. A pass of the frame as it is waits up to 6 s for that wall, then the check carries on as before (`askForTheOtherWall`, `askForTheOtherWallSeconds`, `AppMessage.annotateLookAtTheOtherWall`, information) | the coordinator's follow-up |
+| The corner view (the owner's usual one) in a measured room: when the estimate is weak only because an axis it moves along by more than 3 cm rests on one wall, the check asks once, in its line, "Look at the wall behind you for a moment so the iPad can line the room up" (behind you, on your left, on your right, in front of you, or across the room, from the way the camera looks), keeps estimating, and applies the estimate as usual once it is strong. A pass of the frame as it is waits up to 6 s for that wall, then the check carries on as before (`askForTheOtherWall`, `askForTheOtherWallSeconds`, `AppMessage.annotateLookAtTheOtherWall`, information) | the coordinator's follow-up |
 | The room counts as found once ARKit has held the match for 0.5 s without a camera jump (build 99 jumped twice in 52 ms as it lined up with its map) | S7; `RoomMatchSettling` |
 
 The estimate, its evidence and the vote run off the main thread (review m5; about 31 ms a look for 1,200 samples in a test build on the Mac, see the task 118 report).
@@ -1179,7 +1179,7 @@ poor for longer than 1.5 seconds, and after 8 seconds what the samples have not 
 (walls, walls on a second side, the floor). Only a place that is lost is shown in the look of
 a warning during a capture. Every other hint is a plain line. "Finish Room" is disabled only for at most 10 seconds
 (`ScanCaptureAdvice.longestFinishLockSeconds`) while the iPad has lost its place or is still getting ready. Task 109
-(Eli: "please remove the keep scanning timer"): there is no minimum time and no countdown any more (until build 98
+(the owner: "please remove the keep scanning timer"): there is no minimum time and no countdown any more (until build 98
 "Finish Room" stayed off for the first 12 seconds with "Keep scanning: 11 s"). What protects a scan that is too short
 is what it saw: the hint "Still missing: the walls, the floor." and the question below. A tap on "Finish Room" in the
 first 8 seconds, before the hints start, counts what was not seen too (`ScanCaptureAdvice.problems(...,

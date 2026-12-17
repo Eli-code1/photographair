@@ -53,7 +53,7 @@ public enum CameraLiveness {
         return !isLive(newestFrameAgeSeconds: newestFrameAgeSeconds)
     }
 
-    /// Task 83 (Eli's scan of 2026-11-24): an edge swipe or a notification made the app inactive for 1.4 s in the
+    /// Task 83 (the owner's scan of 2026-11-24): an edge swipe or a notification made the app inactive for 1.4 s in the
     /// middle of a scan while the camera went on delivering frames (0.05 s old before and after). Counting that as an
     /// interruption left the room's position unconfirmed until the end, so the vent search stopped (19 pictures in a
     /// 21 s scan), the end-of-scan check was skipped and a tapped vent was not saved. During a scan the moment counts

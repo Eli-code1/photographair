@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// A wall drawn on the side dial, so the person picks a side by what he sees in the room.
+/// A wall drawn on the side dial, so the person picks a side by what they see in the room.
 public struct VentDialLandmark: Equatable, Sendable {
     public var label: String
     /// Unit direction on the dial: x to the right, y to the top.

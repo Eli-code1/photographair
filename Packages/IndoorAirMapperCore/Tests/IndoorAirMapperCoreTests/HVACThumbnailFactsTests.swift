@@ -54,13 +54,13 @@ final class HVACThumbnailFactsTests: XCTestCase {
         XCTAssertFalse(stripes.hasFrame)
     }
 
-    /// His wooden floor register: brown wood with dark brown slots.
+    /// The owner's wooden floor register: brown wood with dark brown slots.
     func testAWoodenGrilleIsOneColor() throws {
         let wood = try facts(picture { a, _ in Int(a * 10).isMultiple(of: 2) ? (176, 120, 66) : (78, 48, 24) })
         XCTAssertLessThan(wood.colorfulness, HVACDetectionConstants.colorfulnessForNoPoints)
     }
 
-    /// His wall return: a fine grey mesh.
+    /// The owner's wall return: a fine grey mesh.
     func testAPlainGreyMeshIsOneColorWithoutAFrame() throws {
         let mesh = try facts(picture { a, b in (Int(a * 30) + Int(b * 30)).isMultiple(of: 2) ? (170, 170, 168) : (140, 140, 138) })
         XCTAssertLessThan(mesh.colorfulness, 0.1)

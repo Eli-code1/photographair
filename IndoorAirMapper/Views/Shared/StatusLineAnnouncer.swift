@@ -25,7 +25,7 @@ final class SpokenLineClock {
 /// Task 141: speaks a screen's warning or status line to VoiceOver when it shows, paced by `StatusLineAnnouncing`
 /// (never at every redraw, the same line not again for a while, one line at a time). A line held back by the gap is
 /// spoken when the gap is over, if it still shows. A line that `repeatsWhenBack` (one that asks the person to act, or
-/// answers what he just did) is new again once it went away.
+/// answers what they just did) is new again once it went away.
 @MainActor
 final class StatusLineAnnouncer {
     let clock: SpokenLineClock

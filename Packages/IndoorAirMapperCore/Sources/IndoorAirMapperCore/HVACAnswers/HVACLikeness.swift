@@ -33,7 +33,7 @@ public struct HVACLikenessResult: Equatable, Sendable {
 }
 
 /// Task 41: a candidate whose picture looks like the vents the user confirmed is more likely a
-/// vent, one that looks like the things he rejected less likely. Confirmed answers (also a vent
+/// vent, one that looks like the things the person rejected less likely. Confirmed answers (also a vent
 /// added by hand that took the picture the app saw) are references for, rejected ones against.
 /// References of other scans of the same room count: a rescan should find its vents again.
 public struct HVACLikeness: Equatable, Sendable {

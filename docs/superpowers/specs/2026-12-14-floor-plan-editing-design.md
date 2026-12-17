@@ -5,7 +5,7 @@ Test app only (the camera-only scan on the iPhone, DEBUG builds). 2026-12-14.
 ## Why
 
 The camera-only scan gets rooms close but not right: walls 40 to 50 cm off at the corners, a missed recess, a
-piece of furniture the wrong size or kind, a door it didn't see. Eli wants to fix the result on the phone, easily
+piece of furniture the wrong size or kind, a door it didn't see. The owner wants to fix the result on the phone, easily
 and smoothly, instead of scanning again. A fixed room is what the rest of the app would use (sampler placement,
 airflow), and the fixes show where the scan goes wrong.
 
@@ -23,16 +23,16 @@ airflow), and the fixes show where the scan goes wrong.
 
 - Walls at any angle: the scan's rooms are square-cornered (every wall along one of the room's two directions),
   so the editor keeps them square. A slanted wall is a later step if a real room needs it.
-- Editing in the camera view or the 3D view (Eli chose the floor plan, 2026-12-14).
+- Editing in the camera view or the 3D view (the owner chose the floor plan, 2026-12-14).
 - More than one room or more than one floor.
 
 ## Anti-goals
 
-- Fixes never tune the detectors or thresholds: Eli's rooms are a test set only. They may be used to measure how
+- Fixes never tune the detectors or thresholds: the owner's rooms are a test set only. They may be used to measure how
   far off the scan was.
 - No hidden modes: a person never has to know they are "in" a mode to understand what a touch will do.
 
-## Approaches (Eli picked 1)
+## Approaches (the owner picked 1)
 
 1. **On the floor plan.** Drag walls, corners, boxes and openings on the top view; the 3D view follows. Precise,
    works with a finger, no camera needed.

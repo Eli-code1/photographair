@@ -8,7 +8,7 @@ import simd
 /// doorway" and "a window" baked in (DoorWindowOWL, git-ignored with the depth models) boxes them in each upright
 /// picture; each box is cast from the camera onto the wall its middle hits, which gives its place along the wall,
 /// its width, and its bottom and top. Boxes on one wall that overlap join, and an opening needs two pictures.
-/// On Eli's frog room scan of 2026-12-12 it found 3 of the 4 doors the iPhone looked at, within 6 to 12 cm.
+/// On the owner's scan of room A of 2026-12-12 it found 3 of the 4 doors the iPhone looked at, within 6 to 12 cm.
 enum RGBOpenings {
     /// One box in one picture: the camera and the rays through its left, right, top and bottom middles (fit world).
     struct Sighting: Sendable {

@@ -2,7 +2,7 @@ import Foundation
 
 /// Build 75: a room whose saved map came from somewhere other than its scan has no way out by
 /// itself. Old builds wrote over the map of the scan when a camera screen closed, so the position
-/// check fails on every visit (room D893 on the owner's iPad, `session=unknown`). The check stays
+/// check fails on every visit (a room on the owner's iPad, `session=unknown`). The check stays
 /// as strict as it is. What changes is that the screen says what fixes it.
 
 /// Where the saved map of a room came from, by its world-map.json.

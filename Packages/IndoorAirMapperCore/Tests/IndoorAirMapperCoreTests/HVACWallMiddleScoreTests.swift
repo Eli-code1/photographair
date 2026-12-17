@@ -16,13 +16,13 @@ final class HVACWallMiddleScoreTests: XCTestCase {
         )
     }
 
-    /// His framed pictures hang 1.75 to 1.85 m up, his light switch at 1.07 m.
+    /// The owner's framed pictures hang 1.75 to 1.85 m up, the light switch at 1.07 m.
     func testAPictureOrASwitchInTheMiddleOfAWallLosesTenPoints() {
         XCTAssertEqual(scorer.score(onWall(at: 1.80), context: room).components["middleOfWall"], -10)
         XCTAssertEqual(scorer.score(onWall(at: 1.07), context: room).components["middleOfWall"], -10)
     }
 
-    /// His return is 2.24 m up under a ceiling of 2.43 m.
+    /// The owner's return is 2.24 m up under a ceiling of 2.43 m.
     func testAGrilleHighOrLowInTheWallLosesNothing() {
         XCTAssertNil(scorer.score(onWall(at: 2.24), context: room).components["middleOfWall"])
         XCTAssertNil(scorer.score(onWall(at: 0.30), context: room).components["middleOfWall"])

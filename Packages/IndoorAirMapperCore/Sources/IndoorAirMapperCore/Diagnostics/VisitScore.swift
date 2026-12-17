@@ -132,7 +132,7 @@ public struct VisitScore: Equatable, Sendable {
         summary?["testWalk"] == "on" || walk != nil
     }
 
-    /// The plan's "Eli said" column, as "Partly Off, Jumpy"; nil when neither question was answered.
+    /// The plan's "Owner said" column, as "Partly Off, Jumpy"; nil when neither question was answered.
     public var saidText: String? {
         let parts = [walk?.green?.title, walk?.sensor?.title].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
