@@ -61,3 +61,29 @@ Checked before this update: the iPad screen tests of the changed screens (10 of 
 Not changed, for the controller: a few thresholds whose notes say they came from test rooms, to be checked again on other buildings; some unused code and stale comments; a few messages that aren't yet written as the app's calm message type; and a vent the camera measured high under a vaulted ceiling stays where it was, which the export notes don't mention yet.
 
 The scan start fault itself still needs its iPad check: install a build with the fix, tap Start Scan right after launch and again after closing a scan, and look in the flight log for RoomPlan's own start or for the new timeout line that names who ran the camera.
+
+## 2026-12-17, sixth checkpoint
+
+Every file of the repository has now been read line by line once, except the parts set aside: the infection risk estimate and the airflow code, with the risk estimate's test data and the scripts that make it. Those stay unreviewed. The fixes below changed about 160 files, and a changed part of a file counts again only after it is read again, so the working copy review documents 246,055 of 353,052 text lines (about 70 percent) at this checkpoint, with about 40,600 changed lines to read again. The review is incomplete.
+
+Faults found and fixed since the fifth checkpoint, each with a test that failed first:
+- A damaged file stopped the app or ran it out of memory in many places: a level points file, a photo number, a spot near furniture far away, a vent score, an upload or log record with a count below zero, CO2 readings with numbers the sensor can't give, a huge sensor interval, a reading's start or stop years off, a huge vent size in Review in 3D and its edit sheet, huge furniture, walls very far apart, a room name ending in a huge rescan number, and a point far outside any room in the frozen room checks.
+- Putting back a set-aside scan that stopped halfway deleted the restored room model on the retry at launch.
+- The sampler spot panel said the supply air was not considered when a vent of unknown type was taken as a supply, and the advice didn't trace the line from such a vent.
+- The line from a supply through an open door or window counted as blocked by the wall around it.
+- A failed save of the vent candidates waited for the next change before it was tried again.
+- A saved camera map whose record failed to save kept an older record beside it.
+- Level points written while a new scan began were kept. They are now taken back.
+- A renewed lab sign-in could be replaced by an older one that finished later.
+- Forgetting a room kept the note that its marks file couldn't be read, so taps after a put back were lost.
+- On an iPad without LiDAR, a demo room that didn't open said so only in the log.
+- The lab viewer stalled on a room with a damaged wall, hung on a session whose stop was years away, and kept pictures that arrived after they were let go.
+- The iPad drive (debug builds only) now takes its sensor's name when it starts, so no sensor serial is in the code.
+
+Also changed: public text no longer names the owner, their rooms, lab members or home folders; the lab's server is a placeholder in the docs and tests; stale facts in the docs are brought up to date; screen texts follow the app's voice; tests that could pass without checking now check; and three unused members are gone.
+
+Checked before this update: the full package suite (6,602 of 6,602 passed) and the app compile for the iPad. The screen tests of the changed texts weren't run in the simulator at this checkpoint; they belong to the next full screen test run.
+
+Not changed, for the controller: the vent picture rules, which were measured again on public photos of other buildings on their own branch and wait for the owner's decision; files with another agent's work in progress that still need the same text fixes; whether the app is offered in the United States only; training pictures in an export, which skip the check photos get; and the parts set aside above.
+
+The scan start fault itself still needs its iPad check, as the fifth checkpoint says.
