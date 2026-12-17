@@ -203,10 +203,17 @@ struct PlacementGeometry: Sendable {
         let direction = (point - supply) / length
         let start = supply + direction * Self.endTolerance
         let end = point - direction * Self.endTolerance
-        for corners in wallCorners where SpatialMath.segmentIntersection(from: start, to: end, rectangleCorners: corners) != nil {
+        // RoomPlan's wall runs across its doors, windows and openings, so a crossing of the wall where the line also
+        // passes through one of them is that one's to judge: an open one lets the line through, a closed one blocks it.
+        let throughOpenings = openings.compactMap { opening in
+            SpatialMath.segmentIntersection(from: start, to: end, rectangleCorners: opening.corners).map { (opening, $0) }
+        }
+        for corners in wallCorners {
+            guard let crossing = SpatialMath.segmentIntersection(from: start, to: end, rectangleCorners: corners) else { continue }
+            if throughOpenings.contains(where: { simd_distance($0.1, crossing) <= Self.openingInWallMeters }) { continue }
             return .blocked(by: "a wall")
         }
-        for opening in openings where SpatialMath.segmentIntersection(from: start, to: end, rectangleCorners: opening.corners) != nil {
+        for (opening, _) in throughOpenings where opening.isOpen != true {
             return .blocked(by: opening.label)
         }
         for labeled in objects where labeled.object.id != supportingObjectID && !Self.holds(labeled, supply) {
@@ -218,6 +225,8 @@ struct PlacementGeometry: Sendable {
     }
 
     private static let endTolerance: Float = 0.03
+    /// A door or window sits a few centimeters off its wall's plane; a slanted line crosses the two this far apart.
+    private static let openingInWallMeters: Float = 0.3
 
     /// The vent lies inside the object's box, or within `AirflowConstants.ventInsideObjectToleranceMeters` of it.
     private static func holds(_ labeled: PlacementLabeledObject, _ vent: SIMD3<Float>) -> Bool {
