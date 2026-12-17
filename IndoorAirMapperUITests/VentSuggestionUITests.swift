@@ -4,8 +4,9 @@ import XCTest
 /// "How to Tell" help sheet.
 @MainActor
 final class VentSuggestionUITests: XCTestCase {
-    /// Screenshots also land here so they can be looked at without opening the result bundle.
-    private static let screenshotDirectory = "/private/tmp/claude-501/-Users-eli-Downloads-roomMapper/40d1203f-2a95-4f79-b178-556aa68ae0f4/scratchpad/t19"
+    /// Screenshots also land in TEST_RUNNER_ANNOTATE_SCREENSHOT_DIR when that is set, so they can be looked at without
+    /// opening the result bundle (as in `AnnotateFormsUITests`).
+    private static let screenshotDirectory = ProcessInfo.processInfo.environment["ANNOTATE_SCREENSHOT_DIR"]
 
     override func setUp() {
         continueAfterFailure = false
@@ -28,7 +29,8 @@ final class VentSuggestionUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        try? shot.pngRepresentation.write(to: URL(fileURLWithPath: Self.screenshotDirectory).appendingPathComponent("\(name).png"))
+        guard let directory = Self.screenshotDirectory else { return }
+        try? shot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
     }
 
     private func scrollTo(_ target: XCUIElement, in app: XCUIApplication) {
