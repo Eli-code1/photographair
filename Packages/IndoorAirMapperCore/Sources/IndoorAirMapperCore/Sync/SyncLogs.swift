@@ -231,14 +231,14 @@ public enum SyncLogs {
             if part == .live && !file.isLive { continue }
             let entry = record.files[file.name]
             if entry?.offCut != true, offWindows.contains(where: { written(file, in: $0) }) { continue }
+            // A damaged record can hold a count below zero: that means nothing sent yet.
+            let sent = max(0, entry?.sentBytes ?? 0)
             if file.isLive {
-                let sent = entry?.sentBytes ?? 0
                 let grown = file.bytes - sent
                 guard grown >= liveStepBytes || (endOfSession && grown > 0) else { continue }
                 sends.append(SyncLogSend(file: file, start: sent, end: file.bytes, labKeyPath: folder + "/" + pieceName(of: file.name, start: sent, end: file.bytes)))
             } else if entry?.offCut == true {
                 // Task b85a: never whole; only what came after the cut, once, as a piece.
-                let sent = entry?.sentBytes ?? 0
                 guard file.bytes > sent else { continue }
                 sends.append(SyncLogSend(file: file, start: sent, end: file.bytes, labKeyPath: folder + "/" + pieceName(of: file.name, start: sent, end: file.bytes)))
             } else if entry?.closedSent != true {
@@ -286,8 +286,9 @@ public enum SyncLogs {
     public static func bytes(of send: SyncLogSend) throws -> Data {
         let handle = try FileHandle(forReadingFrom: send.file.url)
         defer { try? handle.close() }
-        try handle.seek(toOffset: UInt64(send.start))
-        return try handle.read(upToCount: Int(send.end - send.start)) ?? Data()
+        let start = max(0, send.start)
+        try handle.seek(toOffset: UInt64(start))
+        return try handle.read(upToCount: Int(max(0, send.end - start))) ?? Data()
     }
 
     /// The lines that say WARNING, error or failed, in any case.

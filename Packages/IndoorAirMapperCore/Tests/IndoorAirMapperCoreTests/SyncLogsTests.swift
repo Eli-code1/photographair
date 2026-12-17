@@ -40,6 +40,23 @@ final class SyncLogsTests: XCTestCase {
         XCTAssertEqual(SyncLogs.plan([closed], record: record, deviceID: "D", endOfSession: false).map(\.labKeyPath), ["devices/D/logs/flight-B.log"])
     }
 
+    /// A damaged record with a sent count below zero stopped the app when the piece was read (a
+    /// negative place in the file is a trap). It now means nothing sent yet, so the piece starts at 0.
+    func testADamagedNegativeSentCountStillSendsFromTheStart() throws {
+        let directory = try SyncTestFixtures.temporaryDirectory("logs-damaged")
+        let url = directory.appendingPathComponent("flight-Z.log")
+        try Data("launch version=1.0 build=105\nline two\n".utf8).write(to: url)
+        let damaged = Data("""
+        {"files":{"flight-Z.log":{"sentBytes":-5,"closedSent":false}}}
+        """.utf8)
+        try damaged.write(to: directory.appendingPathComponent(LogSendRecord.fileName))
+        let record = LogSendRecord.load(fromDirectory: directory)
+        let file = SyncLogFile(name: "flight-Z.log", url: url, bytes: 38, startedAt: SyncTestFixtures.day, isLive: true)
+        let sends = SyncLogs.plan([file], record: record, deviceID: "D", endOfSession: true)
+        XCTAssertEqual(sends.map(\.labKeyPath), ["devices/D/logs/flight-Z.0-38.log"])
+        XCTAssertEqual(try SyncLogs.bytes(of: sends[0]).count, 38)
+    }
+
     func testAnEmptyFileWaits() {
         XCTAssertTrue(SyncLogs.plan([logFile("flight-C.log", bytes: 0, live: false)], record: LogSendRecord(), deviceID: "D", endOfSession: true).isEmpty)
     }
