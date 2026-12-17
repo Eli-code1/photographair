@@ -1,6 +1,6 @@
 import Foundation
 
-/// Task 71: a tester sends the saved pictures to the owner without a cable. Settings, Diagnostics
+/// Task 71: a tester sends the saved pictures to the owner without a cable. Settings, Research pictures
 /// has a row "Share Pictures for Research"; its sheet lists the projects with their picture counts,
 /// and one button packs the chosen projects into ONE zip for the system share sheet.
 ///
