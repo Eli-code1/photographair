@@ -137,6 +137,14 @@ public enum FurnitureDesigner {
 
     // MARK: Helpers shared by the designs
 
+    /// A count of parts (cushions, shelf boards, steps) from a share of the size, kept within `range` before it becomes a
+    /// whole number: a damaged room file can give an object any finite size, and a count made first and limited after
+    /// stopped the app on a huge one. Not a number counts as the fewest.
+    static func count(_ value: Float, within range: ClosedRange<Int>) -> Int {
+        guard !value.isNaN else { return range.lowerBound }
+        return Int(min(max(value, Float(range.lowerBound)), Float(range.upperBound)))
+    }
+
     static func clean(_ size: SIMD3<Float>) -> SIMD3<Float> {
         SIMD3(size.x.isFinite ? size.x : 0, size.y.isFinite ? size.y : 0, size.z.isFinite ? size.z : 0)
     }

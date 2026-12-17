@@ -106,7 +106,7 @@ extension FurnitureDesigner {
                 part("armRight", from: SIMD3(right - arm, bottom, back), to: SIMD3(right, armTop, front), .fabric, cornerRadius: 0.03),
             ]
             let inner = size.x - 2 * arm
-            let count = min(max(Int((inner / 0.7).rounded()), 1), 6)
+            let count = FurnitureDesigner.count((inner / 0.7).rounded(), within: 1...6)
             let gap: Float = 0.01
             let each = (inner - gap * Float(count - 1)) / Float(count)
             for index in 0..<count {
@@ -148,7 +148,7 @@ extension FurnitureDesigner {
                     part("sideRight", from: SIMD3(right - panel, bottom, back), to: SIMD3(right, top, front), .wood),
                     part("backPanel", from: SIMD3(left + panel, bottom, back), to: SIMD3(right - panel, top, back + panel), .darkWood),
                 ]
-                let count = min(max(Int(size.y / 0.35), 3), 5)
+                let count = FurnitureDesigner.count((size.y / 0.35).rounded(.towardZero), within: 3...5)
                 for index in 0...count {
                     let y = bottom + (size.y - panel) * Float(index) / Float(count)
                     parts.append(part("shelf\(index)", from: SIMD3(left + panel, y, back + panel), to: SIMD3(right - panel, y + panel, front), .wood))
