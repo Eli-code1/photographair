@@ -36,7 +36,7 @@ public struct PlacementVentFact: Codable, Hashable, Sendable {
     /// Angle between the vent's measured discharge direction and the line from the vent to the spot, in whole
     /// degrees (0 = pointing straight at the spot). Nil when the user did not set a direction.
     public var dischargeAngleDegrees: Int?
-    /// Only for supplies.
+    /// Only for supplies and vents of unknown type (they may be supplies).
     public var lineFromSupply: PlacementLineOfSight?
 
     public init(

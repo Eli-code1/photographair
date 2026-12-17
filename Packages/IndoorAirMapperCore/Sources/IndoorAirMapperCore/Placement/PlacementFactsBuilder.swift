@@ -67,7 +67,8 @@ enum PlacementFactsBuilder {
                 let cosine = min(max(simd_dot(offset / distance, direction), -1), 1)
                 return Int((Double(acos(cosine)) * 180 / .pi).rounded())
             }.min() : nil
-            let line = vent.type == .supply
+            // Audit H14: a vent of unknown type may be a supply, as the guidance takes it.
+            let line = vent.type == .supply || vent.type == .unknown
                 ? room.lineFromSupply(vent.position, to: point, supportingObjectID: candidate.supportingObject?.object.id)
                 : nil
             return PlacementVentFact(label: vent.label, type: vent.type, meters: rounded(Double(meters)), dischargeAngleDegrees: angle, lineFromSupply: line)
