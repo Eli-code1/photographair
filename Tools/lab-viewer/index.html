@@ -716,7 +716,11 @@ function buildScene(geo, ann) {
   let floorY = null;
   const floor = surfaces.find(s => s.kind === "floor" && matrixOf(s.transform));
   if (floor) floorY = matrixOf(floor.transform)[13];
-  else if (walls.length) floorY = Math.min(...walls.map(w => matrixOf(w.transform)[13] - (w.dimensions.y || 0) / 2));
+  else {
+    // A wall of a damaged file without its place or size is left out here, as it is from the drawing.
+    const bottoms = walls.filter(w => matrixOf(w.transform) && w.dimensions).map(w => matrixOf(w.transform)[13] - (num(w.dimensions.y) || 0) / 2);
+    if (bottoms.length) floorY = Math.min(...bottoms);
+  }
   for (const s of surfaces) {
     const m = matrixOf(s.transform), d = s.dimensions || {};
     if (!m || !num(d.x) || !num(d.y)) continue;
@@ -762,7 +766,7 @@ function buildScene(geo, ann) {
   }
   // The room's own direction: the longest wall, so the plan is square to the room.
   let angle = 0;
-  const longest = walls.slice().sort((a, b) => (b.dimensions.x || 0) - (a.dimensions.x || 0))[0];
+  const longest = walls.slice().sort((a, b) => (num((b.dimensions || {}).x) || 0) - (num((a.dimensions || {}).x) || 0))[0];
   if (longest) { const m = matrixOf(longest.transform); if (m) angle = Math.atan2(m[2], m[0]); }
   return { parts, picks, min, max, floorY, angle, hvac, samplers, cams: [] };
 }
@@ -878,6 +882,8 @@ class View3D {
     if (this.textures.size > 24) { const [old, t] = this.textures.entries().next().value; if (t.tex) gl.deleteTexture(t.tex); this.textures.delete(old); }
     const img = new Image();
     img.onload = () => {
+      // Let go while it loaded (24 newer pictures came first, or the view closed): nothing keeps it.
+      if (this.textures.get(url) !== entry) return;
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -1353,13 +1359,15 @@ function joined(readings) {
   }
   return out;
 }
+const MAX_SESSION_MINUTES = 60 * 24 * 60;
 function sessionMinutes(session, readings) {
   const start = parseDate(session.startedAt);
   let stop = parseDate(session.stoppedAt);
   const own = readings.filter(r => r.session === session.id || (r.sensor === session.sensorID && start && r.time >= start && (!stop || r.time < stop)));
   if (!start) return { minutes: [], start: null };
   if (!stop) { const last = own.reduce((m, r) => Math.max(m, +r.time), +start); stop = new Date(last + 60000); }
-  const count = Math.max(0, Math.floor((stop - start) / 60000));
+  // At most 60 days of minutes, as in the app: a damaged stop years away would build millions of them.
+  const count = Math.min(MAX_SESSION_MINUTES, Math.max(0, Math.floor((stop - start) / 60000)));
   const end = +start + count * 60000;
   const minutes = Array.from({ length: count }, (_, i) => ({ index: i, reading: null, flags: new Set() }));
   for (const r of joined(own.filter(r => r.time >= start && +r.time < end))) {

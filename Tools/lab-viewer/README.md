@@ -85,6 +85,9 @@ python3 -I -m http.server 8791 --bind 127.0.0.1 --directory Tools/lab-viewer
 direct sync's names (turned 28 degrees, with an older and a newer geometry file), one never scanned. Nothing in it
 comes from a real room. `make-fixture.py` writes it (`python3 -I Tools/lab-viewer/make-fixture.py`).
 
+`checks.mjs` runs the page's own functions on damaged rooms (a wall with no size or place, a session whose stop
+is years away, a picture that arrives after it was let go): `node --max-old-space-size=400 Tools/lab-viewer/checks.mjs`.
+
 ## Why no library
 
 The owner allowed three.js 0.147.0 inlined. The page's own drawing does everything the brief asks (boxes, see-through
