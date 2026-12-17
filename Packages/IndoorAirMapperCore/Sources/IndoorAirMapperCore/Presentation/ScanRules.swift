@@ -90,6 +90,10 @@ public enum ScanRules {
         }
     }
 
+    /// The largest rescan number a name continues from. A larger one (typed, or from a damaged room file) would make
+    /// the next number go past the largest whole number, so such a name is taken as a plain name.
+    static let largestRescanNumber = 1_000_000
+
     /// 1 for "X (rescan)", 2 for "X (rescan 2)", nil for a name without a rescan suffix.
     private static func rescanNumber(of name: String) -> Int? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -98,7 +102,7 @@ public enum ScanRules {
         if inside.isEmpty {
             return 1
         }
-        guard let number = Int(inside), number >= 2 else { return nil }
+        guard let number = Int(inside), number >= 2, number <= largestRescanNumber else { return nil }
         return number
     }
 
