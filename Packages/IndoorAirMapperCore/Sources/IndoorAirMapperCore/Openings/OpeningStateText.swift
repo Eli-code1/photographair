@@ -42,8 +42,8 @@ public enum OpeningStateText {
         let message = names.count == 1
             ? "\(list) was set on its own. Change it too, or only the other \(plural)?"
             : "\(list) were set one by one. Change them too, or only the other \(plural)?"
-        return RoomAnswerQuestion(title: "Some \(plural) have their own answer", message: message, allButton: "All \(plural.capitalized)", othersButton
-: "Only the Others")
+        return RoomAnswerQuestion(title: "Some \(plural) have their own answer", message: message, allButton: "All \(plural.capitalized)",
+                                  othersButton: "Only the Others")
     }
 
     /// Task b102: the lab's ontology's labels, except Not Sure, the one name the forms use for an unknown answer
