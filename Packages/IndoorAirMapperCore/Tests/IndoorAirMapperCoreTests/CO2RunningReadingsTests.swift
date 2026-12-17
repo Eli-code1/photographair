@@ -3,7 +3,7 @@ import XCTest
 
 /// Build 75: one sensor, one running reading across all rooms.
 final class CO2RunningReadingsTests: ProjectStoreTestCase {
-    private let sensor = "Aranet4 003CA"
+    private let sensor = "Aranet4 0ABCD"
 
     private func session(room: UUID, sensor: String? = nil, startedAt: TimeInterval = 1_000, stoppedAt: TimeInterval? = nil) -> CO2Session {
         var made = CO2Session(roomID: room, sensorID: sensor ?? self.sensor, purpose: .spotReading, startedAt: Date(timeIntervalSince1970: startedAt), placement: .notPlaced(heightMeters: nil), notes: "")

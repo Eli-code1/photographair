@@ -90,12 +90,22 @@ public enum IPadDriveLog {
     }
 }
 
-/// The drive writes to a sensor (its setup), so it only ever talks to the owner's own.
+/// The drive writes to a sensor (its setup), so it only ever talks to the one the launch arguments name by the end
+/// of its name (`-ipadDriveSensor <ending>`). The serial lives on the Mac that runs the drive, never in the code:
+/// without it no sensor is picked.
 public enum IPadDriveSensorPick {
-    public static let ownersSensor = "003CA"
+    public static let launchArgument = "-ipadDriveSensor"
 
-    public static func owners(among names: [String]) -> String? {
-        names.first { $0.hasSuffix(ownersSensor) }
+    /// The end of the sensor's name, nil when the argument is missing or blank.
+    public static func ending(in arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: launchArgument), arguments.indices.contains(index + 1) else { return nil }
+        let ending = arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+        return ending.isEmpty ? nil : ending
+    }
+
+    public static func pick(among names: [String], ending: String?) -> String? {
+        guard let ending else { return nil }
+        return names.first { $0.hasSuffix(ending) }
     }
 }
 

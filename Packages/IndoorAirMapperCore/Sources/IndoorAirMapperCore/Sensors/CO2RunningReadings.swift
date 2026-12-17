@@ -1,8 +1,8 @@
 import Foundation
 
-/// Build 75: one sensor has one running reading, across all rooms. Found on the owner's iPad: a
-/// reading started in room D893 on Aranet4 003CA was never stopped, and another started on the same
-/// sensor in room A882 a minute later. A room only knows its own readings, so this looks through
+/// Build 75: one sensor has one running reading, across all rooms. Found on a tester's iPad: a
+/// reading started in one room was never stopped, and another started on the same sensor in a
+/// second room a minute later. A room only knows its own readings, so this looks through
 /// the room folders of the store.
 
 /// A reading that hasn't been stopped, and the room it belongs to.

@@ -66,17 +66,28 @@ final class IPadDriveRulesTests: XCTestCase {
 
     // MARK: The sensor
 
-    func testOnlyTheOwnersSensorIsPicked() {
-        XCTAssertEqual(IPadDriveSensorPick.owners(among: ["Aranet4 11111", "Aranet4 003CA"]), "Aranet4 003CA")
-        XCTAssertNil(IPadDriveSensorPick.owners(among: ["Aranet4 11111"]))
-        XCTAssertNil(IPadDriveSensorPick.owners(among: []))
+    func testOnlyTheNamedSensorIsPicked() {
+        let arguments = ["-ipadDrive", "aranet", IPadDriveSensorPick.launchArgument, "0ABCD"]
+        XCTAssertEqual(IPadDriveSensorPick.ending(in: arguments), "0ABCD")
+        XCTAssertEqual(IPadDriveSensorPick.pick(among: ["Aranet4 11111", "Aranet4 0ABCD"], ending: "0ABCD"), "Aranet4 0ABCD")
+        XCTAssertNil(IPadDriveSensorPick.pick(among: ["Aranet4 11111"], ending: "0ABCD"))
+        XCTAssertNil(IPadDriveSensorPick.pick(among: [], ending: "0ABCD"))
+    }
+
+    /// The drive writes to a sensor, so without a named one it never picks any (the serial lives on the Mac
+    /// that runs the drive, never in the repository).
+    func testNoSensorIsPickedWithoutANamedOne() {
+        XCTAssertNil(IPadDriveSensorPick.ending(in: ["-ipadDrive", "aranet"]))
+        XCTAssertNil(IPadDriveSensorPick.ending(in: ["-ipadDrive", "aranet", IPadDriveSensorPick.launchArgument]))
+        XCTAssertNil(IPadDriveSensorPick.ending(in: ["-ipadDrive", "aranet", IPadDriveSensorPick.launchArgument, "  "]))
+        XCTAssertNil(IPadDriveSensorPick.pick(among: ["Aranet4 11111"], ending: nil))
     }
 
     // MARK: The window of log minutes
 
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func log(_ values: [Int], sensor: String = "Aranet4 003CA") -> [CO2Reading] {
+    private func log(_ values: [Int], sensor: String = "Aranet4 0ABCD") -> [CO2Reading] {
         values.enumerated().map { index, ppm in
             CO2Reading(time: start.addingTimeInterval(Double(index) * 60), co2PPM: ppm, temperatureCelsius: 21, humidityPercent: 40, pressureHPa: 1000, sensorID: sensor, source: .history)
         }

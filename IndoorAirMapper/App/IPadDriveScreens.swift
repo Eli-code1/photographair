@@ -568,7 +568,7 @@ extension IPadDrive {
 
     /// An hour of made-up readings of a finished session with its fresh air worked out.
     private func seedReading(roomID: UUID, directory: URL) throws -> CO2Session {
-        let sensorID = "Aranet4 \(IPadDriveSensorPick.ownersSensor)"
+        let sensorID = "Aranet4 \(IPadDriveSensorPick.ending(in: ProcessInfo.processInfo.arguments) ?? "0ABCD")"
         let stop = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)).addingTimeInterval(-300)
         let start = stop.addingTimeInterval(-3600)
         var session = CO2Session(roomID: roomID, sensorID: sensorID, purpose: .spotReading, startedAt: start, placement: .notPlaced(heightMeters: 1.1), notes: "Made up for the shot", sensorIntervalSeconds: 60)

@@ -23,11 +23,15 @@ extension IPadDrive {
     private func findOwnersSensor(_ model: RoomSensorModel) async -> CO2SensorInRange? {
         model.pageAppeared()
         guard await bluetoothIsReady() else { return nil }
-        let heard = await wait(upTo: 90) { IPadDriveSensorPick.owners(among: model.sensorsInRange.map(\.name)) != nil }
+        guard let ending = IPadDriveSensorPick.ending(in: ProcessInfo.processInfo.arguments) else {
+            fail("the owner's sensor found", IPadDriveLog.needsOwner("name the sensor: launch with \(IPadDriveSensorPick.launchArgument) <end of its name>"))
+            return nil
+        }
+        let heard = await wait(upTo: 90) { IPadDriveSensorPick.pick(among: model.sensorsInRange.map(\.name), ending: ending) != nil }
         let names = model.sensorsInRange.map(\.name).joined(separator: ", ")
-        guard heard, let name = IPadDriveSensorPick.owners(among: model.sensorsInRange.map(\.name)),
+        guard heard, let name = IPadDriveSensorPick.pick(among: model.sensorsInRange.map(\.name), ending: ending),
               let sensor = model.sensorsInRange.first(where: { $0.name == name }) else {
-            fail("the owner's sensor found", "no sensor ending in \(IPadDriveSensorPick.ownersSensor) in 90 s, heard=[\(names)]")
+            fail("the owner's sensor found", "no sensor ending in \(ending) in 90 s, heard=[\(names)]")
             return nil
         }
         pass("the owner's sensor found", "name=\(sensor.name) ppm=\(sensor.reading?.co2PPM.map(String.init) ?? "none") "
