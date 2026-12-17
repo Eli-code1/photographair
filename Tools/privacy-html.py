@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns docs/PRIVACY-POLICY.md into docs/photographair-privacy.html, the page in the public LabKey folder askidd_public.
+"""Turns docs/PRIVACY-POLICY.md into docs/photographair-privacy.html, the page in the lab's public LabKey folder.
 
 Run from the repository root after any change to the policy: python3 -I Tools/privacy-html.py
 It knows the small part of Markdown the policy uses: a title, ## headings, paragraphs, - bullets and | tables.

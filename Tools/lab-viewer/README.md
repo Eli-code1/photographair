@@ -7,12 +7,12 @@ file's own WebGL code (no three.js; see "Why no library" below).
 
 ## Where to put it
 
-The folder admin uploads it once, in LabKey's file browser of `dho/projects/evirus/photographair`:
+The folder admin uploads it once, in LabKey's file browser of `<lab folder>`:
 
 1. Make a folder `viewer` at the top of the files.
 2. Upload `index.html` into it.
 3. Open it at
-   `https://dholk.primate.wisc.edu/_webdav/dho/projects/evirus/photographair/@files/viewer/index.html`
+   `https://<lab server>/_webdav/<lab folder>/@files/viewer/index.html`
    in a browser that is signed in to LabKey. (LabKey may send you back from its sign-in page with `@` written as
    `%40`; the page reads both.)
 
@@ -20,7 +20,7 @@ To show it inside a LabKey page, add an HTML wiki (or HTML) web part with an ifr
 LabKey are on the same server, so the frame uses the sign-in the browser already has:
 
 ```html
-<iframe src="/_webdav/dho/projects/evirus/photographair/@files/viewer/index.html"
+<iframe src="/_webdav/<lab folder>/@files/viewer/index.html"
         title="PhotographAir rooms" loading="lazy"
         style="display:block;width:100%;height:85vh;min-height:620px;border:1px solid #dde3e4;border-radius:12px"></iframe>
 ```
@@ -48,7 +48,7 @@ It only reads, with the sign-in the browser already has. It never writes, never 
 | The rooms | The folder's files over WebDAV: `PROPFIND` (Depth 1) on `devices/`, `devices/<iPad>/projects/`, `.../rooms/` and each room folder; LabKey's `?method=json` listing when PROPFIND isn't answered. |
 | A room's files | By name without the hash part, so both layouts work: the relay's plain names (`room.json`, `room-geometry.json`, `annotations.json`, `co2-sessions.json`, `co2-readings.csv`, `photos/<id>.jpg`) and the app's direct sync names (`room/room-geometry.22b98a45e061.json`, `sensor/co2-readings.<hash>.csv`, `photos/001.<hash>.jpg`). When a file is there in several versions, the newest by the server's date wins. |
 | The project's name | `project.json` in the project folder, or `project/project.<hash>.json`. |
-| Names and counts for the list | `GET /query/dho/projects/evirus/photographair/selectRows.api` for the lists `RoomsLatest`, `Rooms` and `Devices`. A list that isn't there is skipped; the room's own files fill in. |
+| Names and counts for the list | `GET /query/<lab folder>/selectRows.api` for the lists `RoomsLatest`, `Rooms` and `Devices`. A list that isn't there is skipped; the room's own files fill in. |
 
 | A room's pictures | `photos/`, `dataset-frames/` (the scan's own pictures, one every 2 seconds) and `answered-pictures/`, each picture with the `.json` of the same name beside it: the camera's place, direction and lens for a scan picture, the answer for an answered one. A photo's facts come from `annotations.json` (`relativePath`, `category`, `note`, `cameraTransform` when the app kept one); a vent's photo is the one its `referencePhotoID` names. Pictures load only as they scroll into view. |
 

@@ -5,7 +5,7 @@ Written 2026-10-13 for the owner to correct before anything is built. Plain lang
 ## What this is for
 
 Everything the app collects on an iPad should end up, without hand work, in the lab's LabKey folder
-`dho/projects/evirus/photographair` on `dholk.primate.wisc.edu`: the pictures taken during scans, the answered vent
+`<lab folder>` on `<lab server>`: the pictures taken during scans, the answered vent
 pictures, the room photos, the project export (rooms, samplers, vents, airflow, 3D models), and the facts about them as
 rows that can be searched and graphed. "Easily" means: the person taps nothing special. The iPad sends on its own
 whenever it can reach the relay, and the person can see in Settings that it did.
@@ -192,7 +192,7 @@ Why lists and the file repository, not assays or sample types: the data is rooms
 
 ## Asks (before the server side can be built)
 
-1. The LabKey admin: make the owner a folder admin of `dho/projects/evirus/photographair` (to create the lists and enable the file repository), or create the seven lists from the definitions the plan will supply.
+1. The LabKey admin: make the owner a folder admin of `<lab folder>` (to create the lists and enable the file repository), or create the seven lists from the definitions the plan will supply.
 2. The LabKey admin: a service account, or the owner's own API key, for the relay. The key lives on the relay only.
 3. A machine for the relay (next section).
 

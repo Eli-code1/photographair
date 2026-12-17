@@ -2,8 +2,8 @@
 
 Task 81, 2026-10-15. The owner: "prepare the direct path if we can do it entirely by writing. Basically I wanna avoid
 authed backend services whenever possible, and I don't want auth." So there is no relay and nothing to run anywhere:
-the iPad writes into the folder `dho/projects/evirus/photographair` on `dholk.primate.wisc.edu` with one service
-account that can only add. Everything the app does is an append; the lab's saved queries show the current state.
+the iPad writes into the lab's project folder on its LabKey server (`LabKeyClient.defaultBaseURL` and
+`defaultFolderPath`; below they're written `<lab server>` and `<lab folder>`) with one service account that can only add. Everything the app does is an append; the lab's saved queries show the current state.
 The design is in `docs/superpowers/specs/2026-10-13-labkey-relay-design.md`, section "The direct path". Where this
 document and the code disagree, the code is right and this document has to be corrected.
 
@@ -591,7 +591,7 @@ A deleted or unreadable record only means files are sent again.
 
 ## The lists and their rows (`SyncRows`)
 
-Rows are appended with `POST /query/dho/projects/evirus/photographair/insertRows.api` and the body
+Rows are appended with `POST /query/<lab folder>/insertRows.api` and the body
 `{"schemaName":"lists","queryName":"<list>","rows":[...]}`. Dates are ISO 8601 text in UTC; positions are meters in the
 frame of the scan.
 
@@ -857,7 +857,7 @@ went in, and one when logs were sent. The end of each run names the lists that r
    locationApproximate. Every column but
    the keys and `sentAt` should allow blanks.
 3. The saved queries Rooms, Vents, Samplers, Projects that show the newest version of each thing.
-4. Make sure the account's key can PUT under `/_webdav/dho/projects/evirus/photographair/@files/devices/` (the check
+4. Make sure the account's key can PUT under `/_webdav/<lab folder>/@files/devices/` (the check
    below).
 5. Put the key in the Keychain item above and make a build with `Scripts/build-photographair.sh`.
 
@@ -871,8 +871,8 @@ time into zsh:
 
 ```bash
 key_header() { printf 'apikey: %s\n' "$(security find-generic-password -a app -s photographair-app-api-key -w)"; }
-BASE=https://dholk.primate.wisc.edu
-FILES=$BASE/_webdav/dho/projects/evirus/photographair/@files
+BASE=https://<lab server>
+FILES=$BASE/_webdav/<lab folder>/@files
 NAME=devices/role-check-$(date -u +%Y%m%dT%H%M%SZ)/a/b/role-check.txt
 printf 'role check\n' > /tmp/role-check.txt
 
