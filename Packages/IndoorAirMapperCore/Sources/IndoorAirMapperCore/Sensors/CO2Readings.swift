@@ -290,8 +290,11 @@ enum CSVFields {
         dateFormatter.date(from: text)
     }
 
+    /// "nan" and "inf" read as numbers in Swift, but no JSON can hold them, so a damaged file with one
+    /// would stop the readings' rows. The app writes such a value as empty, so it reads as none.
     static func double(_ text: String) -> Double? {
-        text.isEmpty ? nil : Double(text)
+        guard !text.isEmpty, let value = Double(text), value.isFinite else { return nil }
+        return value
     }
 }
 

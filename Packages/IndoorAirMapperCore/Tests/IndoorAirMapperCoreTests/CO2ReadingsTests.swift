@@ -62,6 +62,21 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertEqual(CO2ReadingsFile.parse("rubbish\r\n" + CO2ReadingsFile.header + "\r\n2026-10-14T17:46:40Z,612,,,,Aranet4 12345,live\r\nbroken,line\r\n").count, 1)
     }
 
+    /// A damaged file with "nan" or "inf" in a number column read as a number no JSON can hold, so the
+    /// room's CO2Readings rows could not be written and the upload stopped at that room on every run. Such
+    /// a value now reads as no value, as the app writes one.
+    func testANumberThatIsNotARealNumberReadsAsNoValue() throws {
+        let id = UUID(uuidString: "6F1C2A10-0000-4000-8000-000000000089")!
+        let line = "2026-10-14T17:46:40Z,612,nan,inf,-inf,Aranet4 12345,live," + id.uuidString
+        let readings = CO2ReadingsFile.parse(CO2ReadingsFile.header + "\r\n" + line + "\r\n")
+        XCTAssertEqual(readings.count, 1)
+        XCTAssertNil(readings.first?.temperatureCelsius)
+        XCTAssertNil(readings.first?.humidityPercent)
+        XCTAssertNil(readings.first?.pressureHPa)
+        let rows = SyncRows.co2ReadingRows(readings, roomID: id, sentAt: Self.t0)
+        XCTAssertNoThrow(try SyncRows.insertBody(list: .co2Readings, rows: rows))
+    }
+
     func testAppendIsAppendOnlyAndDeduplicatedBySensorAndTime() throws {
         let folder = try directory("append")
         XCTAssertEqual(try CO2ReadingsFile.load(from: folder), [])
