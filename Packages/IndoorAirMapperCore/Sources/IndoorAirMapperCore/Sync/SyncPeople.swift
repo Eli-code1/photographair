@@ -694,7 +694,7 @@ public enum PictureReview {
     }
 
     /// Task 102, Eli on 2026-11-25: "Select all should mark every one as stays on this iPad. Deselect all should remove
-    /// marks from everything making it available to upload." And: "No clearing one at a time. We have approval for this."
+    /// marks from everything making it available to upload." And: "No clearing one at a time."
     /// A picture marked to stay on this iPad is the selected one on the grid.
     public enum AllButton: Equatable, Sendable {
         case selectAll, deselectAll

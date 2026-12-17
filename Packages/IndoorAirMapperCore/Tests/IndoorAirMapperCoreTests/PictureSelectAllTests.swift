@@ -3,7 +3,7 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 /// Task 102, Eli on 2026-11-25: "Select all should mark every one as stays on this iPad. Deselect all should remove marks
-/// from everything making it available to upload." And: "No clearing one at a time. We have approval for this." One
+/// from everything making it available to upload." And: "No clearing one at a time." One
 /// button over the grid, as in Photos: "Deselect All" while any picture is marked to stay on this iPad, "Select All" when
 /// none is. Both are the person's own choice for every picture, with no exceptions; single taps work as before.
 final class PictureSelectAllTests: XCTestCase {
