@@ -97,7 +97,7 @@ final class PlacementFacingTests: XCTestCase {
         let advice = try facing(room, at: SIMD3(0, 1.2, -2.6))
         try assertYaw(advice, 0)
         XCTAssertEqual(advice.rulesGivenUp, [.towardPeople])
-        XCTAssertTrue(advice.sentence.contains("was given up"), advice.sentence)
+        XCTAssertTrue(advice.sentence.hasPrefix("Front toward the free side: every direction toward"), advice.sentence)
     }
 
     func testAnLShapedRoomFacesTheMiddleInsideTheWalls() throws {

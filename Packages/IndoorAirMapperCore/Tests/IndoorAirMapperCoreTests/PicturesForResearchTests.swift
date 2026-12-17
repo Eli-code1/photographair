@@ -175,7 +175,7 @@ final class PicturesForResearchTests: ExportServiceTestCase {
         try PictureReview.recordAsTapped(decisions, directory: letGoRoom)
         let nothing = project(bare), waits = project(waitingRoom), some = project(letGoRoom)
         let waiting = PicturesForResearch.waitingRooms(in: [nothing, waits, some])
-        let check = "Check your pictures first. The file includes only pictures you approve."
+        let check = "Open Review Pictures first: the file includes only pictures you approve."
         let none = "No pictures to share."
         let notChosen = "Nothing chosen to share."
 

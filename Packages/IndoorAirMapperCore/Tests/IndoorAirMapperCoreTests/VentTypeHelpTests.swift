@@ -43,7 +43,7 @@ final class VentTypeHelpTests: XCTestCase {
         XCTAssertTrue(VentTypeHelp.returnOrExhaust.contains("facilities staff"))
         XCTAssertTrue(VentTypeHelp.returnOrExhaust.contains("mechanical drawings"))
         XCTAssertTrue(VentTypeHelp.systemOff.contains(VentTypeHelp.roomRunningQuestion))
-        XCTAssertTrue(VentTypeHelp.notSure.contains("changed later"))
+        XCTAssertTrue(VentTypeHelp.notSure.contains("change the type later"))
     }
 
     // MARK: Suggested because

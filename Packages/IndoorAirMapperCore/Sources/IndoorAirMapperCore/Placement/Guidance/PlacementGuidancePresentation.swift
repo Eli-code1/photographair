@@ -13,8 +13,8 @@ extension PlacementGuidanceResult {
         if noVentsMarked { return "Mark the vents for better spots." }
         // Audit H14: a type or a direction the spots had to assume is asked for too.
         let typeMissing = notKnown.contains(PlacementGuidanceAdvisor.noSupplySentence) || notKnown.contains(PlacementGuidanceAdvisor.noReturnSentence)
-            || notKnown.contains { $0.hasPrefix("The type of ") && $0.contains("isn't set, so it was taken as a supply blowing") }
-        let directionMissing = notKnown.contains { $0.hasPrefix("Which way ") && $0.contains("blows isn't set, so it was taken as blowing") }
+            || notKnown.contains { $0.hasPrefix("The type of ") && $0.contains("isn't set, so the suggestion takes it as a supply blowing") }
+        let directionMissing = notKnown.contains { $0.hasPrefix("Which way ") && $0.contains("blows isn't set, so the suggestion takes it as blowing") }
         switch (typeMissing, directionMissing) {
         case (true, true): return "Set the vent types and which way the air blows for better spots."
         case (true, false): return "Set the vent types for better spots."
@@ -50,7 +50,7 @@ extension PlacementGuidanceSuggestion {
     /// What "Why here?" says before the list of principles: the rules relaxed to find any spot,
     /// then each weakness with its measured sentence, so the drawbacks are never hidden in the list.
     public var whyHereLead: [String] {
-        let relaxed = relaxedPrinciples.map { "To find any spot, the rule about \(PlacementGuidanceText.shortName($0)) was relaxed." }
+        let relaxed = relaxedPrinciples.map { "To find any spot, the suggestion relaxed the rule about \(PlacementGuidanceText.shortName($0))." }
         let weak = whyHere.filter { $0.mark == .weak }.map { "Weak on \(PlacementGuidanceText.shortName($0.principle)): \($0.sentence)" }
         return relaxed + weak
     }

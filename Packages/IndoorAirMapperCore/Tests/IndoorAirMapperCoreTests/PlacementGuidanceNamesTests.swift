@@ -27,6 +27,6 @@ final class PlacementGuidanceNamesTests: XCTestCase {
             roomID: roomID, geometry: try AirflowTestRooms.standardRoom(), annotations: RoomAnnotations(roomID: roomID, samplers: [], hvac: [supply]),
             samplerKind: "Apollo", now: date
         )
-        XCTAssertTrue(result.notKnown.contains("Which way Supply 1 blows isn't set, so it was taken as blowing straight out of its face."), result.notKnown.joined(separator: "\n"))
+        XCTAssertTrue(result.notKnown.contains("Which way Supply 1 blows isn't set, so the suggestion takes it as blowing straight out of its face."), result.notKnown.joined(separator: "\n"))
     }
 }

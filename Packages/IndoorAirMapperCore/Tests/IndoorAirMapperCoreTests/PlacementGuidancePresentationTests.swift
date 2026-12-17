@@ -43,7 +43,7 @@ final class PlacementGuidancePresentationTests: XCTestCase {
         let geometry = RoomGeometry(source: .fixture, surfaces: try AirflowTestRooms.boxSurfaces(width: 0.5, length: 1.5, height: 2.5), objects: [table], capturedAt: date)
         let first = try XCTUnwrap(advise(geometry).suggestions.first)
         let lead = first.whyHereLead
-        XCTAssertEqual(lead.first, "To find any spot, the rule about walls and corners was relaxed.")
+        XCTAssertEqual(lead.first, "To find any spot, the suggestion relaxed the rule about walls and corners.")
         XCTAssertTrue(lead.dropFirst().contains { $0.hasPrefix("Weak on walls and corners: ") }, "\(lead)")
     }
 

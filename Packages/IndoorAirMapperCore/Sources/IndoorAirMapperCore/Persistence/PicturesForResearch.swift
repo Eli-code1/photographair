@@ -29,7 +29,7 @@ public enum PicturesForResearch {
     public static let noProjectsLine = "No projects yet."
     public static let couldNotMakeFileLine = "The file couldn't be made. Try again."
     public static let nothingToShareLine = "No pictures to share."
-    public static let checkFirstLine = "Check your pictures first. The file includes only pictures you approve."
+    public static let checkFirstLine = "Open Review Pictures first: the file includes only pictures you approve."
     public static let checkSectionTitle = PictureReviewText.screenTitle
 
     static let archivePrefix = "PhotographAir-pictures-"

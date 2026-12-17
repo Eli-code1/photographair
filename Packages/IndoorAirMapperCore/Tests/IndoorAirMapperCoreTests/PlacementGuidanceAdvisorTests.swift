@@ -88,7 +88,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         XCTAssertEqual(first.relaxedPrinciples, [.wallsAndCorners])
         XCTAssertTrue(try check(first, .wallsAndCorners).sentence.contains("relaxed"))
         XCTAssertEqual(try check(first, .wallsAndCorners).mark, .weak)
-        XCTAssertTrue(result.summary.contains("walls and corners was relaxed"), result.summary)
+        XCTAssertTrue(result.summary.contains("the suggestion relaxed the rule for walls and corners"), result.summary)
     }
 
     func testRelaxationFollowsTheOrderSixFourFiveTwo() {
@@ -116,7 +116,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
     func testRoomsWithoutVentsOrSeatsSayWhatWasNotKnown() throws {
         let noVents = advise(try AirflowTestRooms.standardRoom(objects: [try AirflowTestRooms.object("chair", center: SIMD3(1, 0.45, 1), size: SIMD3(0.5, 0.9, 0.5))]))
         XCTAssertTrue(noVents.notKnown.contains(PlacementGuidanceAdvisor.noVentsSentence))
-        XCTAssertEqual(PlacementGuidanceAdvisor.noVentsSentence, "No vents are marked in this room, so the air supply was not considered. Mark the vents for a better suggestion.")
+        XCTAssertEqual(PlacementGuidanceAdvisor.noVentsSentence, "Mark the vents for a better suggestion: with none marked, it leaves out the air supply.")
         let first = try XCTUnwrap(noVents.suggestions.first)
         XCTAssertEqual(try check(first, .supplyStream).mark, .notKnown)
         XCTAssertEqual(try check(first, .towardReturn).mark, .notKnown)
@@ -124,13 +124,13 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
 
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-3, 3, 0), pattern: .downward)
         let noSeats = advise(try AirflowTestRooms.standardRoom(), hvac: [supply])
-        XCTAssertTrue(noSeats.notKnown.contains { $0.hasPrefix("No seats were found") })
+        XCTAssertTrue(noSeats.notKnown.contains { $0.hasPrefix("The scan found no seats") })
         XCTAssertFalse(noSeats.notKnown.contains(PlacementGuidanceAdvisor.noVentsSentence))
         XCTAssertEqual(try check(try XCTUnwrap(noSeats.suggestions.first), .nearPeople).mark, .notKnown)
 
         let neither = advise(try AirflowTestRooms.standardRoom())
         XCTAssertTrue(neither.notKnown.contains(PlacementGuidanceAdvisor.noVentsSentence))
-        XCTAssertTrue(neither.notKnown.contains { $0.hasPrefix("No seats were found") })
+        XCTAssertTrue(neither.notKnown.contains { $0.hasPrefix("The scan found no seats") })
         XCTAssertFalse(neither.suggestions.isEmpty)
     }
 
@@ -302,7 +302,7 @@ final class PlacementGuidanceAdvisorTests: XCTestCase {
         XCTAssertEqual(try check(first, .breathingHeight).mark, .weak)
         // Only the rule the table actually breaks is named, although 6, 4, 5, 2 were relaxed before it.
         XCTAssertEqual(result.relaxedPrinciples, [.breathingHeight])
-        XCTAssertTrue(result.summary.contains("the rule for breathing height was relaxed"), result.summary)
+        XCTAssertTrue(result.summary.contains("the suggestion relaxed the rule for breathing height"), result.summary)
         XCTAssertTrue(result.suggestions.allSatisfy { $0.supportingObjectID != nil }, "the floor is never relaxed")
     }
 

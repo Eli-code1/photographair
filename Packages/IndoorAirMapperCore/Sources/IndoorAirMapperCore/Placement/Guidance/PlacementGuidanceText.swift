@@ -123,7 +123,7 @@ enum PlacementGuidanceText {
         default: found = "\(count == 3 ? "Three" : "\(count)") suggested spots, best first."
         }
         guard !relaxed.isEmpty else { return found }
-        return found + " No spot met every rule, so the rule for \(list(relaxed.map(shortName))) was relaxed."
+        return found + " No spot met every rule, so the suggestion relaxed the rule for \(list(relaxed.map(shortName)))."
     }
 
     /// Review 2 of task 101 (minor 4): every line the advisor can put under Suggested Spots on Review

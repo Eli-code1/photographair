@@ -88,9 +88,9 @@ struct PlacementGuidancePick {
 /// ranking, and three picks that are apart. Deterministic: the same room always gives the same suggestions.
 public enum PlacementGuidanceAdvisor {
     public static let note = "A suggestion from general practice for room air sampling. It is not a measurement and not proven for every room. You decide."
-    public static let noVentsSentence = "No vents are marked in this room, so the air supply was not considered. Mark the vents for a better suggestion."
-    public static let noSupplySentence = "No supply vent is marked, so the supply air stream was not considered."
-    public static let noReturnSentence = "No return or exhaust is marked, so the way air leaves the room was not considered."
+    public static let noVentsSentence = "Mark the vents for a better suggestion: with none marked, it leaves out the air supply."
+    public static let noSupplySentence = "No supply vent is marked, so the suggestion leaves out the supply air stream."
+    public static let noReturnSentence = "No return or exhaust is marked, so the suggestion leaves out the way air leaves the room."
 
     public static func advise(
         roomID: UUID,
@@ -395,7 +395,7 @@ public enum PlacementGuidanceAdvisor {
         var changed = check
         changed.mark = .weak
         changed.credit = g.weakCredit
-        changed.sentence += " This rule was relaxed because no spot in the room met it."
+        changed.sentence += " No spot in the room met this rule, so the suggestion relaxed it."
         return changed
     }
 
@@ -465,14 +465,14 @@ public enum PlacementGuidanceAdvisor {
             }
             // Audit H14: what was assumed, said calmly; the panel's vent line asks for it.
             for vent in room.vents where vent.type == .unknown {
-                sentences.append("The type of \(vent.name) isn't set, so it was taken as a supply blowing \(vent.assumedThrowIsDown ? "straight down" : "straight out of its face").")
+                sentences.append("The type of \(vent.name) isn't set, so the suggestion takes it as a supply blowing \(vent.assumedThrowIsDown ? "straight down" : "straight out of its face").")
             }
             for vent in room.vents where vent.type == .supply && vent.directionIsAssumed {
-                sentences.append("Which way \(vent.name) blows isn't set, so it was taken as blowing \(vent.assumedThrowIsDown ? "straight down" : "straight out of its face").")
+                sentences.append("Which way \(vent.name) blows isn't set, so the suggestion takes it as blowing \(vent.assumedThrowIsDown ? "straight down" : "straight out of its face").")
             }
         }
         if room.seats.isEmpty {
-            sentences.append("No seats were found in the scan, so the distance to people was not considered.")
+            sentences.append("The scan found no seats, so the suggestion leaves out the distance to people.")
         }
         if room.openings.isEmpty {
             sentences.append("No doors or windows were found in the scan, so drafts from them were not considered.")

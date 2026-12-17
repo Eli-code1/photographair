@@ -96,7 +96,7 @@ final class ReviewDrawingAndSamplerRowsTests: XCTestCase {
     func testEachDoorAndWindowSaysItsOwnStateToVoiceOver() {
         XCTAssertEqual(OpeningStateText.accessibilityLabel(name: "Door 1", state: .open), "Door 1, Open")
         XCTAssertEqual(OpeningStateText.accessibilityLabel(name: "Front Window", state: .partiallyOpen), "Front Window, Partly Open")
-        XCTAssertEqual(OpeningStateText.accessibilityLabel(name: "Window 2", state: .unknown), "Window 2, Not Known")
+        XCTAssertEqual(OpeningStateText.accessibilityLabel(name: "Window 2", state: .unknown), "Window 2, Not Sure")
     }
 
     private func window(_ state: SurfaceOpeningState) throws -> OpeningDrawingPlan {

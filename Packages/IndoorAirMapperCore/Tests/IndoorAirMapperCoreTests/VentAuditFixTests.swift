@@ -169,8 +169,8 @@ final class VentAuditFixTests: XCTestCase {
             roomID: roomID, geometry: try AirflowTestRooms.standardRoom(), annotations: RoomAnnotations(roomID: roomID, samplers: [], hvac: [supply, unknown, returnVent]),
             samplerKind: "Apollo", now: date
         )
-        XCTAssertTrue(result.notKnown.contains("Which way Supply 1 blows isn't set, so it was taken as blowing straight out of its face."), result.notKnown.joined(separator: "\n"))
-        XCTAssertTrue(result.notKnown.contains { $0.hasSuffix("isn't set, so it was taken as a supply blowing straight out of its face.") }, result.notKnown.joined(separator: "\n"))
+        XCTAssertTrue(result.notKnown.contains("Which way Supply 1 blows isn't set, so the suggestion takes it as blowing straight out of its face."), result.notKnown.joined(separator: "\n"))
+        XCTAssertTrue(result.notKnown.contains { $0.hasSuffix("isn't set, so the suggestion takes it as a supply blowing straight out of its face.") }, result.notKnown.joined(separator: "\n"))
         XCTAssertFalse(result.notKnown.contains { $0.contains("judged by distance only") })
         XCTAssertEqual(result.ventLine, "Set the vent types and which way the air blows for better spots.")
         for line in result.notKnown + [result.ventLine ?? ""] {
@@ -190,7 +190,7 @@ final class VentAuditFixTests: XCTestCase {
             samplerKind: "Apollo", now: PlacementTestRooms.date
         )
         XCTAssertFalse(result.notKnown.contains(PlacementGuidanceAdvisor.noSupplySentence), result.notKnown.joined(separator: "\n"))
-        XCTAssertTrue(result.notKnown.contains { $0.hasSuffix("isn't set, so it was taken as a supply blowing straight out of its face.") }, result.notKnown.joined(separator: "\n"))
+        XCTAssertTrue(result.notKnown.contains { $0.hasSuffix("isn't set, so the suggestion takes it as a supply blowing straight out of its face.") }, result.notKnown.joined(separator: "\n"))
         XCTAssertEqual(result.ventLine, "Set the vent types for better spots.", "the panel still asks for the type")
     }
 
@@ -563,7 +563,7 @@ final class VentAuditFixTests: XCTestCase {
             roomID: roomID, geometry: try AirflowTestRooms.standardRoom(), annotations: RoomAnnotations(roomID: roomID, samplers: [], hvac: [noSurface, returnVent]),
             samplerKind: "Apollo", now: PlacementTestRooms.date
         )
-        XCTAssertTrue(result.notKnown.contains("Which way Supply 1 blows isn't set, so it was taken as blowing straight down."), result.notKnown.joined(separator: "\n"))
+        XCTAssertTrue(result.notKnown.contains("Which way Supply 1 blows isn't set, so the suggestion takes it as blowing straight down."), result.notKnown.joined(separator: "\n"))
         XCTAssertEqual(result.ventLine, "Set which way the air blows for better spots.")
     }
 }

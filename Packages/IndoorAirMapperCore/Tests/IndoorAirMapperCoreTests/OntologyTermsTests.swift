@@ -202,7 +202,7 @@ final class OntologyScreenWordsTests: XCTestCase {
             case .open, .partiallyOpen, .closed, .doesNotOpen:
                 XCTAssertEqual(OpeningStateText.title(state), try label(.openingState, state.rawValue))
             case .unknown:
-                XCTAssertEqual(OpeningStateText.title(state), "Not Known", "Unknown Opening State is too technical")
+                XCTAssertEqual(OpeningStateText.title(state), "Not Sure", "Unknown Opening State is too technical; Not Sure is the forms' one name for it")
             }
         }
     }

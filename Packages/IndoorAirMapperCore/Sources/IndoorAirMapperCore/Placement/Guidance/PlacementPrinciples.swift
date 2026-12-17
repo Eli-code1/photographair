@@ -124,7 +124,7 @@ enum PlacementPrinciples {
     // 2
     static func supplyStream(supplies: [PlacementSupplyMeasurement], _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
         guard let anyOne = supplies.first else {
-            return .init(text, .supplyStream, .notKnown, meters: nil, sentence: "No supply vent is marked, so the supply air stream was not considered.", credit: 0)
+            return .init(text, .supplyStream, .notKnown, meters: nil, sentence: "No supply vent is marked, so the suggestion leaves out the supply air stream.", credit: 0)
         }
         // Task 143: a supply the walls close off from this part of the room sends it no air.
         guard let nearest = supplies.filter({ !$0.closedOff }).min(by: { $0.meters < $1.meters }) else {
@@ -171,7 +171,7 @@ enum PlacementPrinciples {
                          sentence: "\(vent) is on the other side of a wall from here, so the air here doesn't leave the room close by.", credit: g.returnFarCredit)
         }
         guard let r = nearestSinkMeters else {
-            return .init(text, .towardReturn, .notKnown, meters: nil, sentence: "No return or exhaust is marked, so the way air leaves the room was not considered.", credit: 0)
+            return .init(text, .towardReturn, .notKnown, meters: nil, sentence: "No return or exhaust is marked, so the suggestion leaves out the way air leaves the room.", credit: 0)
         }
         let supplySide = nearestSupplyMeters.map { $0 < r } ?? false
         var credit = towardReturnCredit(sinkMeters: r, g)
@@ -213,7 +213,7 @@ enum PlacementPrinciples {
     // 4
     static func nearPeople(nearestSeatMeters: Double?, _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
         guard let d = nearestSeatMeters else {
-            return .init(text, .nearPeople, .notKnown, meters: nil, sentence: "No seats were found in the scan, so the distance to people was not considered.", credit: 0)
+            return .init(text, .nearPeople, .notKnown, meters: nil, sentence: "The scan found no seats, so the suggestion leaves out the distance to people.", credit: 0)
         }
         if d < g.seatNotSuggestedWithinMeters {
             return .init(text, .nearPeople, .notSuggested, meters: d, sentence: "The nearest seat is \(format(d)) m away, closer than \(format(g.seatNotSuggestedWithinMeters)) m, so the sampler would be in the way.", credit: 0)
@@ -290,7 +290,7 @@ enum PlacementPrinciples {
     // 6
     static func wallsAndCorners(nearestWallMeters: Double?, wallsWithinCornerDistance: Int, _ g: PlacementGuidance, text: Bool = true) -> PlacementPrincipleCheck {
         guard let d = nearestWallMeters else {
-            return .init(text, .wallsAndCorners, .notKnown, meters: nil, sentence: "No walls were found in the scan, so the distance to walls was not considered.", credit: 0)
+            return .init(text, .wallsAndCorners, .notKnown, meters: nil, sentence: "The scan found no walls, so the suggestion leaves out the distance to walls.", credit: 0)
         }
         if d < g.wallNotSuggestedWithinMeters {
             return .init(text, .wallsAndCorners, .notSuggested, meters: d, sentence: "The nearest wall is \(format(d)) m away, closer than \(format(g.wallNotSuggestedWithinMeters)) m.", credit: 0)

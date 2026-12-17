@@ -22,12 +22,12 @@ final class DesignCSuggestionTests: XCTestCase {
     }
 
     func testNoLineWhenTheVentsAreKnown() {
-        XCTAssertNil(result(notKnown: ["No seats were found in the scan, so the distance to people was not considered."]).ventLine)
+        XCTAssertNil(result(notKnown: ["The scan found no seats, so the suggestion leaves out the distance to people."]).ventLine)
         XCTAssertNil(result(notKnown: []).ventLine)
     }
 
     func testTheAdvisorUsesTheNamedVentSentences() {
-        XCTAssertEqual(PlacementGuidanceAdvisor.noSupplySentence, "No supply vent is marked, so the supply air stream was not considered.")
-        XCTAssertEqual(PlacementGuidanceAdvisor.noReturnSentence, "No return or exhaust is marked, so the way air leaves the room was not considered.")
+        XCTAssertEqual(PlacementGuidanceAdvisor.noSupplySentence, "No supply vent is marked, so the suggestion leaves out the supply air stream.")
+        XCTAssertEqual(PlacementGuidanceAdvisor.noReturnSentence, "No return or exhaust is marked, so the suggestion leaves out the way air leaves the room.")
     }
 }

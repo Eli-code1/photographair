@@ -135,7 +135,7 @@ final class PlacementTowardReturnVersionSixTests: XCTestCase {
     func testWithoutAReturnThePrincipleIsLeftOutAndTheTextSaysSo() throws {
         let supply = try AirflowTestRooms.vent(.supply, at: SIMD3(-3.5, 0.02, 0), pattern: .downward, surfaceNormal: SIMD3(0, 1, 0))
         let result = advise(try AirflowTestRooms.standardRoom(), hvac: [supply])
-        XCTAssertTrue(result.notKnown.contains("No return or exhaust is marked, so the way air leaves the room was not considered."))
+        XCTAssertTrue(result.notKnown.contains("No return or exhaust is marked, so the suggestion leaves out the way air leaves the room."))
         let first = try XCTUnwrap(result.suggestions.first)
         XCTAssertEqual(try check(first, .towardReturn).mark, .notKnown)
         XCTAssertFalse(first.sentence.contains("where the air leaves"), first.sentence)
@@ -147,7 +147,7 @@ final class PlacementTowardReturnVersionSixTests: XCTestCase {
         let result = advise(try AirflowTestRooms.standardRoom(), hvac: try floorRegisterAndHighReturn(), guidance: exhaustOnly)
         let first = try XCTUnwrap(result.suggestions.first)
         XCTAssertEqual(try check(first, .towardReturn).mark, .notKnown)
-        XCTAssertTrue(result.notKnown.contains("No return or exhaust is marked, so the way air leaves the room was not considered."))
+        XCTAssertTrue(result.notKnown.contains("No return or exhaust is marked, so the suggestion leaves out the way air leaves the room."))
     }
 
     // MARK: What is recorded

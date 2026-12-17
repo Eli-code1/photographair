@@ -118,7 +118,7 @@ enum PlacementFacing {
         }
         let sentence: String
         if !givenUp.isEmpty {
-            sentence = "Front toward the free side. The rule to face \(target?.words ?? "the people") was given up, because every direction toward them is blocked, too close to a wall, or in the air stream of a supply vent."
+            sentence = "Front toward the free side: every direction toward \(target?.words ?? "the people") is blocked, too close to a wall, or in the air stream of a supply vent."
         } else if let target, let desired {
             let turn = abs(normalized(yaw - desired))
             if turn < 1e-3 || firstProblem == nil {

@@ -90,7 +90,7 @@ final class ConsentUITests: XCTestCase {
 
         let line = element("sharePictures.sizeLine", in: app)
         XCTAssertTrue(line.waitUntilExists(timeout: 15))
-        XCTAssertEqual(line.label, "Check your pictures first. The file includes only pictures you approve.")
+        XCTAssertEqual(line.label, "Open Review Pictures first: the file includes only pictures you approve.")
         let roomRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sharePictures.check.")).firstMatch
         XCTAssertTrue(roomRow.waitUntilExists(timeout: 5))
         // Task 88: while the iPad checks the pictures the row says so in place of the count.

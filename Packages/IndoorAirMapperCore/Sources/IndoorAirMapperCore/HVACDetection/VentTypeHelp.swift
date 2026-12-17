@@ -24,9 +24,9 @@ public enum VentTypeHelp {
     public static let tissueTest = "Easiest check: hold a strip of tissue or a thin ribbon a hand's width from the grille and watch which way it moves."
     /// The room form's question about the heating and air conditioning, quoted so the reader can find it.
     public static let roomRunningQuestion = "Is the heating or air conditioning running right now?"
-    public static let returnOrExhaust = "Telling a return from an exhaust is often not possible by looking or with the tissue: both pull air in. The building's facilities staff or the mechanical drawings can tell you which it is."
-    public static let systemOff = "If the heating or air conditioning is off, none of these checks work, because no air moves. Check the room's answer to \"\(roomRunningQuestion)\", and choose Not sure."
-    public static let notSure = "Not sure is a valid answer. Choose Not sure; the type can be changed later."
+    public static let returnOrExhaust = "Ask the building's facilities staff, or look at the mechanical drawings, to tell a return from an exhaust: both pull air in, so looking or the tissue often can't tell them apart."
+    public static let systemOff = "Choose Not sure while the heating or air conditioning is off: no air moves, so none of these checks work (the room's answer to \"\(roomRunningQuestion)\" says whether it's on)."
+    public static let notSure = "Choose Not sure when you can't tell: you can change the type later."
 
     /// A switch, so adding an `HVACType` case fails to compile until it has help.
     public static func entry(for type: HVACType) -> Entry {
@@ -56,8 +56,8 @@ public enum VentTypeHelp {
         case .unknown:
             return Entry(
                 type: type, title: title,
-                whatItDoes: "It is an HVAC opening, but which way the air goes is not known yet.",
-                whatYouCanCheck: "Choose this when the checks do not give a clear answer or the system is off. You can change it later.",
+                whatItDoes: "It's an air vent, but you don't know yet which way the air goes.",
+                whatYouCanCheck: "Choose this when the checks don't give a clear answer or the system is off (you can change it later).",
                 airDirection: .notKnown
             )
         }

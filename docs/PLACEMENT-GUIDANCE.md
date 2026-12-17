@@ -96,8 +96,8 @@ to the nearest person.
   in `seatPreferredMeters` is said only in the guidance's short form, the ranking never reads
   it). Closer than 1.0 m: a weakness. Closer than 0.6 m: not suggested (in the way). Farther
   than 4.0 m from every seat: a weakness.
-- When the scan found no seats: this principle is "not known" and left out of the ranking ("No
-  seats were found in the scan, so the distance to people was not considered."). Only the
+- When the scan found no seats: this principle is "not known" and left out of the ranking ("The
+  scan found no seats, so the suggestion leaves out the distance to people."). Only the
   facing (principle 11) uses the middle of the floor then.
 - Sure: medium for the idea. Low for the numbers.
 
@@ -185,7 +185,7 @@ not from the lab's manual.
 - The back (where the air leaves the device) is not closer than 0.3 m to a wall.
 - "Toward the people" holds while the front is within 90 degrees of the direction to them.
   If no such facing meets the other rules, that rule is given up first, and the text says
-  which rule was given up.
+  why ("Front toward the free side: every direction toward the people is blocked, ...").
 - On a top (task 143): only facings where the device sits fully on the top, 2 cm in from every
   edge, are suggested; the four facings square with the top's sides are tried with the steps,
   the smaller turn first. When no facing on the top meets the other rules, the one that fits is

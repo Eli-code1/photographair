@@ -28,7 +28,7 @@ final class VentSuggestionFromStoredFactsTests: XCTestCase {
 
     func testTheSheetSaysPlainlyWhenTheTypeCannotBeTold() {
         let unknown = VentTypeSuggestion(suggestedType: .unknown, likelihood: .unsure, confidence: .low, reason: "R.", source: .rules)
-        XCTAssertEqual(VentSuggestionText.headline(for: unknown), "The app can't tell this vent's type from what it saw, so choose it below.")
+        XCTAssertEqual(VentSuggestionText.headline(for: unknown), "Choose the type below: the iPad can't tell it from what it saw.")
         XCTAssertFalse(VentSuggestionText.headline(for: unknown).contains("Not sure"))
     }
 

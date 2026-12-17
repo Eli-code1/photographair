@@ -13,7 +13,7 @@ public enum VentSuggestionText {
     /// same name as the answer in the lists, one name for one answer.
     public static let rejectCandidate = HVACCandidateText.notAVentButton
     public static let loading = "Working out a suggestion..."
-    public static let noReasonGiven = "No reason was given."
+    public static let noReasonGiven = "The suggestion came with no reason."
     public static let diagnosticsTitle = "Vent suggestion test"
 
     public static func sourceLabel(_ source: VentSuggestionSource) -> String {
@@ -28,7 +28,7 @@ public enum VentSuggestionText {
     }
 
     /// Task 61: said instead of "Suggested type: Unknown HVAC", which read like a type.
-    public static let cannotTellType = "The app can't tell this vent's type from what it saw, so choose it below."
+    public static let cannotTellType = "Choose the type below: the iPad can't tell it from what it saw."
 
     /// The first line of a suggestion: the type, or plainly that the app cannot tell it.
     public static func headline(for suggestion: VentTypeSuggestion) -> String {
@@ -63,9 +63,9 @@ public enum VentSuggestionText {
         public static let linearSlot = "A long narrow strip on the ceiling may be a linear slot diffuser, which supplies air. Strip lights look similar."
         public static let largeGrille = "A large plain grille is often a return. Supply and return grilles can look the same."
         public static let smallGrille = "A small grille high up is often an exhaust. Smoke detectors and speakers look similar."
-        public static let floorOrFurniture = "Rectangles on the floor or on furniture are rarely vents in these buildings."
-        public static let floorWithGrille = "This has a grille texture but is on the floor or on furniture, where vents are rare."
-        public static let notEnoughEvidence = "There is not enough evidence to suggest a type."
+        public static let floorOrFurniture = "Rectangles on the floor or on furniture are often something other than a vent."
+        public static let floorWithGrille = "This has a grille but sits on the floor or on furniture, so check that it's a vent."
+        public static let notEnoughEvidence = "The iPad saw too little to suggest a type."
         /// Audit VENT-8.
         public static let floorRegister = "A register in the floor usually supplies air."
         public static let signWords = "a sign"
