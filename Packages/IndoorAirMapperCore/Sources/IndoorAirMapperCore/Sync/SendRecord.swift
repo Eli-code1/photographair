@@ -46,12 +46,17 @@ public struct SendRecord: Codable, Equatable, Sendable {
 
     /// The readings of the file whose rows are not in yet.
     public func unsentCO2Readings(of readings: [CO2Reading]) -> [CO2Reading] {
-        Array(readings.dropFirst(co2ReadingsSent ?? 0))
+        Array(readings.dropFirst(readingsCounted))
     }
 
     public mutating func recordCO2Rows(sent count: Int) {
-        co2ReadingsSent = (co2ReadingsSent ?? 0) + count
+        let (sum, overflowed) = readingsCounted.addingReportingOverflow(max(0, count))
+        co2ReadingsSent = overflowed ? Int.max : sum
     }
+
+    /// A damaged record can hold a count below zero, and dropping a negative number of readings stops
+    /// the app. Below zero means none yet, so the readings go again, which loses nothing.
+    private var readingsCounted: Int { max(0, co2ReadingsSent ?? 0) }
 
     /// Empty when there is no record, or it cannot be read (then files are sent again, which costs
     /// time and loses nothing).

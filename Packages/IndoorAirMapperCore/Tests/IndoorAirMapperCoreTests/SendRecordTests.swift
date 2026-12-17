@@ -126,6 +126,21 @@ final class SendRecordTests: XCTestCase {
         XCTAssertEqual(SendRecord.load(fromDirectory: directory).unsentCO2Readings(of: readings).count, 5, "an older record means no rows yet")
     }
 
+    /// A damaged record with a count below zero stopped the app (a negative drop is a trap). It now
+    /// means no rows yet, so every reading goes again, which loses nothing.
+    func testADamagedNegativeReadingCountStillListsTheReadings() throws {
+        let readings = (0..<3).map { CO2ReadingsTests.reading(Double($0) * 60) }
+        let directory = try SyncTestFixtures.temporaryDirectory("co2-record-damaged")
+        let damaged = Data("""
+        {"schemaVersion":1,"entries":[],"versions":{},"co2ReadingsSent":-4}
+        """.utf8)
+        try damaged.write(to: directory.appendingPathComponent(SendRecord.fileName))
+        var record = SendRecord.load(fromDirectory: directory)
+        XCTAssertEqual(record.unsentCO2Readings(of: readings).count, 3)
+        record.recordCO2Rows(sent: 2)
+        XCTAssertEqual(record.unsentCO2Readings(of: readings).count, 1, "the count starts again from none")
+    }
+
     func testVersionRowsAreAppendedOncePerVersionOfTheSourceFile() {
         var record = SendRecord()
         XCTAssertTrue(record.needsRows(of: .roomVersions, sourceHash: "a"))
