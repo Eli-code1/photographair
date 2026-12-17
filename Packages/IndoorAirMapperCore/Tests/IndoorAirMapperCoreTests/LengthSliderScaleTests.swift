@@ -45,6 +45,22 @@ final class LengthSliderScaleTests: XCTestCase {
         XCTAssertEqual(LengthSliderScale.stepped(320, by: 1), 320)
     }
 
+    /// A damaged annotations.json can hold any finite size. Opening that vent's edit sheet made centimeters of 1e17 m,
+    /// more than a whole number holds, and stopped the app. A size out of the slider's range still stays where it is
+    /// (audit PRES-11); only one past `largestCentimeters` is read as that.
+    func testAHugeStoredSizeReadsAsTheLargestCentimeters() {
+        XCTAssertEqual(LengthSliderScale.centimeters(fromMeters: 1e17), LengthSliderScale.largestCentimeters)
+        XCTAssertEqual(LengthSliderScale.centimeters(fromMeters: -1e17), -LengthSliderScale.largestCentimeters)
+        XCTAssertEqual(LengthSliderScale.centimeters(fromMeters: 4.2), 420, "a stored size above the range is kept")
+        let vent = VentSizeForm.unmeasuredAnnotation(transform: .identity)
+        var huge = vent
+        huge.widthMeters = 1e17
+        huge.heightMeters = 0.3
+        let form = VentSizeForm(hvac: huge)
+        XCTAssertEqual(form.centimeters(.width), LengthSliderScale.largestCentimeters)
+        XCTAssertEqual(LengthSliderScale.stepped(form.centimeters(.width), by: 1), LengthSliderScale.largestCentimeters)
+    }
+
     func testTextShownAndSpoken() {
         XCTAssertEqual(LengthSliderScale.displayText(centimeters: 61), "61 cm")
         XCTAssertEqual(LengthSliderScale.spokenText(centimeters: 61), "61 centimeters")

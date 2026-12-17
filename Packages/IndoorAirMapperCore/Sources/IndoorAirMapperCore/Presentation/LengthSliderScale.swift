@@ -10,12 +10,15 @@ public enum LengthSliderScale {
     /// Audit PRES-11: 3 m, so a slot diffuser of 1.8 to 2.4 m can be set (150 cm until task 96).
     public static let maximumCentimeters = 300
     public static let stepCentimeters = 1
+    /// 10 km. A stored size past it came from a damaged file, and reads as this so it stays a whole number.
+    public static let largestCentimeters = 1_000_000
 
     public static var range: ClosedRange<Int> { minimumCentimeters...maximumCentimeters }
 
     public static func centimeters(fromMeters meters: Double) -> Int {
         guard meters.isFinite else { return minimumCentimeters }
-        return Int((meters * 100).rounded())
+        let largest = Double(largestCentimeters)
+        return Int(min(max((meters * 100).rounded(), -largest), largest))
     }
 
     public static func meters(fromCentimeters centimeters: Int) -> Double {
