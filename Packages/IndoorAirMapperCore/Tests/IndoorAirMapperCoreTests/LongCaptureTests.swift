@@ -235,7 +235,7 @@ extension LongCaptureTests {
     func testTheSamplesThatWereNotUsedAreCountedAsSamples() {
         let model = classroom()
         let result = ScanAlignmentCheck.evaluate(samples: capture(minutes: 10, model: model), geometry: model)
-        XCTAssertGreaterThanOrEqual(result.ignoredSampleCount, 0)
+        XCTAssertGreaterThan(result.ignoredSampleCount, 0, "the frames hold points that are on no wall")
     }
 }
 

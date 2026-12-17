@@ -12,14 +12,14 @@ final class GuideFloorTests: XCTestCase {
                             floorSampleCount: 80, floorOffsetMeters: abs(found), floorWasJudged: true, floorFoundMeters: found)
     }
 
-    func testTheStripLies2CmOverTheFoundFloorWhenTheModelFloorIs4CmUnderIt() throws {
+    func testTheStripLiesItsLiftOverTheFoundFloorWhenTheModelFloorIs4CmUnderIt() throws {
         let modelFloor: Float = -1.25
         let floor = GuideFloor.y(modelFloorY: modelFloor, scan: scan(found: 0.04), liveFloorY: nil)
         XCTAssertEqual(floor, -1.21, accuracy: 1e-5, "the floor the scan's check found")
         let points: [SIMD3<Float>] = [SIMD3(0, modelFloor, 0), SIMD3(2, modelFloor, 0), SIMD3(2, modelFloor, 2)]
         let ribbon = try XCTUnwrap(GuideRibbon.drawing(along: points, fromMeters: 0.8, floorY: floor))
         for position in ribbon.positions {
-            XCTAssertEqual(position.y, -1.21 + GuideRibbon.liftMeters, accuracy: 1e-5, "2 cm over the real floor, not under it")
+            XCTAssertEqual(position.y, -1.21 + GuideRibbon.liftMeters, accuracy: 1e-5, "its lift (3 cm) over the real floor, not under it")
         }
     }
 

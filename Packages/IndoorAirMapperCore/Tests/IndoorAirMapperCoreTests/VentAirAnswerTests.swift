@@ -4,7 +4,7 @@ import XCTest
 /// Task 66, point 3: the type as one picture question. The owner: "it is really hard for users to
 /// tell what type of vent it is." Only out or in changes anything downstream.
 final class VentAirAnswerTests: XCTestCase {
-    func testTheQuestionAndTheFourAnswersAreTheBriefsWords() {
+    func testTheQuestionAndTheThreeAnswersAreTheBriefsWords() {
         XCTAssertEqual(VentAirQuestionText.question, "Does air come out of it, or go in?")
         XCTAssertEqual(VentAirAnswer.asked.map(VentAirQuestionText.title), ["Air comes out", "Air goes in", "Not sure"])
         XCTAssertEqual(VentAirQuestionText.more, "More")

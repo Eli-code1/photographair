@@ -59,11 +59,11 @@ final class VentPipelineAuditTests: XCTestCase {
         do {
             _ = try await HVACScanMarkFiles.load(store: store, projectID: project.id, roomID: room.id)
             XCTFail("a file that can't be read is not \"no marks\"")
-        } catch {}
+        } catch is PersistenceError {}
         do {
             _ = try await HVACScanMarkFiles.toggle(UUID(), at: Date(), store: store, projectID: project.id, roomID: room.id, readBack: nil)
             XCTFail("a tap must not write over the marks it couldn't read")
-        } catch {}
+        } catch is PersistenceError {}
         let stored = await store.artifactURL(.scanMarks, projectID: project.id, roomID: room.id)
         let url = try XCTUnwrap(stored)
         XCTAssertEqual(try Data(contentsOf: url), damaged)

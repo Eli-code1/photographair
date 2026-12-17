@@ -384,9 +384,8 @@ final class CameraRoomModelTests: XCTestCase {
     /// sampler, and a camera sampler whose height was typed later (`manualEntry` without a suggestion).
     private func olderFile(roomID: UUID) throws -> RoomAnnotations {
         var file = RoomAnnotations(roomID: roomID)
-        var facing = simd_float4x4(simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 1, 0)))
         let tapped = onTheModel(realSpot)
-        facing = offset.modelFromScan * simd_float4x4(simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 1, 0)))
+        var facing = offset.modelFromScan * simd_float4x4(simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 1, 0)))
         facing.columns.3 = SIMD4(tapped, 1)
         var suggested = provenance(.manualEntry)
         suggested.suggestion = PlacementSuggestionRecord(guidanceName: "generalGuidance", guidanceVersion: 6, relaxedPrinciples: [],

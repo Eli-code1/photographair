@@ -3,7 +3,7 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// Task 122's review: a spot on a shared wall is reached only from its own side; the green's height comes from the
-/// probes only, the median for a few readings and the lower hump of two; a 3 cm band for a thing on the top; the big
+/// probes only, the median for a few readings and one held median between two humps (the second review); a 3 cm band for a thing on the top; the big
 /// arrow counts only the chevrons drawn; a small gap where two walls meet never lets the way's start through, and a
 /// door is never narrowed; the sensor is drawn over the green. Made-up rooms and readings, none of the owner's.
 final class GuideTask122ReviewTests: XCTestCase {
@@ -178,7 +178,7 @@ final class GuideTask122ReviewTests: XCTestCase {
         }
     }
 
-    // MARK: - A spot reached only by the narrow way
+    // MARK: - 6. A spot reached only by the narrow way
 
     func testASpotReachedOnlyThroughANarrowGapIsLedToNotStoppedShortOf() throws {
         // A cabinet against the north wall, the spot near its west end, and a bed 40 cm in front of it: only the

@@ -162,7 +162,9 @@ final class HVACVentLookTests: XCTestCase {
         }
         XCTAssertTrue(reasons(0.96).contains("Looks like an air vent"), "\(reasons(0.96))")
         XCTAssertTrue(reasons(0.0).contains("Unlike an air vent"), "\(reasons(0.0))")
-        XCTAssertFalse(reasons(0.32).contains("Looks like an air vent"), "1 point says nothing")
+        // Just over the look for no points (`lookForNoPoints`, 0.55): about 1 point, which says nothing either way.
+        XCTAssertEqual(HVACPictureLookScore.points(0.56), 1)
+        XCTAssertFalse(reasons(0.56).contains { $0.contains("air vent") }, "1 point says nothing")
         XCTAssertFalse(reasons(nil).contains { $0.contains("air vent") })
     }
 }

@@ -242,7 +242,7 @@ final class ComeBackSettlesTests: XCTestCase {
 
     func testTheShiftIsTheChangeOfTheFloorSinceTheScan() {
         // The field log: the floor read 0.038 m over the model's floor at the scan and 0.055 m on
-        // the come back, so the frame reads everything 0.018 m low. Drawn things go up by that.
+        // the come back (0.017 m apart; the test rounds it up to 0.018), so the frame reads everything that much low. Drawn things go up by that.
         XCTAssertEqual(TrueFloorShift.shift(after: passed(floorChange: 0.018)), 0.018)
         XCTAssertEqual(TrueFloorShift.shift(after: passed(floorChange: -0.03)), -0.03, "down when the floor reads lower than at the scan")
     }

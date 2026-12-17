@@ -734,5 +734,7 @@ final class GuideTask135Tests: XCTestCase {
         XCTAssertEqual(redraws, 0)
         // A plane spreading 10 cm past every reading waits the hold, then lands.
         XCTAssertFalse(live.planesSeen([plane(end: realEnd + 0.12)], at: t + 0.5))
+        XCTAssertFalse(live.planesSeen([plane(end: realEnd + 0.12)], at: t + 0.5 + MonitorSpotLiveTops.planeHoldSeconds / 2), "still waiting")
+        XCTAssertTrue(live.planesSeen([plane(end: realEnd + 0.12)], at: t + 0.5 + MonitorSpotLiveTops.planeHoldSeconds), "lands after the hold")
     }
 }

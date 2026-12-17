@@ -302,7 +302,7 @@ final class ScanPlacementRulesTests: XCTestCase {
         do {
             _ = try await ScanRules.removePreviousScan(store: store, projectID: projectID, roomID: roomID, at: replacementAt)
             XCTFail("expected the room record write to fail")
-        } catch {}
+        } catch is PersistenceError {}
         let originalRecord = try await store.loadRoom(projectID: projectID, roomID: roomID)
         let originalGeometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
         let originalCapture = await backing.artifactData(.capturedRoom, projectID: projectID, roomID: roomID)
@@ -314,7 +314,7 @@ final class ScanPlacementRulesTests: XCTestCase {
         do {
             _ = try await ScanRules.removePreviousScan(store: store, projectID: projectID, roomID: roomID, at: replacementAt)
             XCTFail("expected artifact removal to fail")
-        } catch {}
+        } catch is PersistenceError {}
         let interruptedRecord = try await store.loadRoom(projectID: projectID, roomID: roomID)
         let interruptedGeometry = try await store.loadGeometry(projectID: projectID, roomID: roomID)
         let interruptedCapture = await backing.artifactData(.capturedRoom, projectID: projectID, roomID: roomID)

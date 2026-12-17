@@ -321,7 +321,14 @@ final class ZipArchiveTests: XCTestCase {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
-        process.waitUntilExit()
+        // An unzip that never ends (a prompt, a damaged archive) fails the test after a minute instead of hanging the run.
+        let deadline = Date().addingTimeInterval(60)
+        while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
+        if process.isRunning {
+            process.terminate()
+            process.waitUntilExit()
+            XCTFail("unzip didn't finish within a minute")
+        }
         return process.terminationStatus
     }
 

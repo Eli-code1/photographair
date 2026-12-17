@@ -27,13 +27,12 @@ final class CO2PageDecisionsTests: XCTestCase {
 
     // MARK: Finding 10: the chart draws again only when it changes
 
-    func testAFinishedChartIsTheSameAtALaterClockTime() {
+    func testAFinishedChartDrawsAgainOnlyForANewReadingOrMark() {
         let reading = stopped(at: 90)
         let marks = CO2ChartRules.marks(peopleChanges: [.init(at: at(30), people: 2)], airChangedAt: [], domain: CO2ChartRules.pastDomain(start: start, stop: at(90)))
-        // Nothing in a finished chart reads the clock: an hour on, it's the chart it was.
+        // A finished chart's key takes no clock at all (`Redraw.finished` has no time argument), so an hour on it's
+        // the chart it was; what draws it again is a new reading or a mark.
         let now = CO2ChartRules.Redraw.finished(start: reading.startedAt, stop: at(90), marks: marks, readingsHeld: 90)
-        let later = CO2ChartRules.Redraw.finished(start: reading.startedAt, stop: at(90), marks: marks, readingsHeld: 90)
-        XCTAssertEqual(now, later)
         XCTAssertNotEqual(now, CO2ChartRules.Redraw.finished(start: start, stop: at(90), marks: marks, readingsHeld: 91), "one new reading draws it again")
         XCTAssertNotEqual(now, CO2ChartRules.Redraw.finished(start: start, stop: at(90), marks: [], readingsHeld: 90), "a mark taken away draws it again")
     }

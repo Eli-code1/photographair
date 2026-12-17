@@ -112,9 +112,9 @@ final class GuideTask122Tests: XCTestCase {
         // A top that breaks a rule everywhere (too small for a patch) still gets its marked square.
         let stool = try LiveTopsRoom.standing("table", x: 1.5, z: 1.5, width: 0.12, depth: 0.12, height: 0.6)
         let spots = MonitorPlacementSpots.find(geometry: try LiveTopsRoom.room([stool]), vents: [])
-        if let marked = spots.fallback, marked.objectID != nil {
-            XCTAssertFalse(spots.drawings.isEmpty)
-        }
+        let marked = try XCTUnwrap(spots.fallback, "the stool gets a marked spot")
+        XCTAssertNotNil(marked.objectID, "the marked spot is on the stool")
+        XCTAssertFalse(spots.drawings.isEmpty)
     }
 
     // MARK: - The arrows never cross a wall
@@ -297,7 +297,7 @@ final class GuideTask122Tests: XCTestCase {
 
     // MARK: - A calm line under the aim
 
-    func testOnTheFloorBesideABedTheLineSaysToPutItOnATable() throws {
+    func testOnTheFloorBesideABedTheLineSaysToRaiseIt() throws {
         let bed = try LiveTopsRoom.standing("bed", x: 1.5, z: 1.0, width: 1.4, depth: 1.9, height: 0.55)
         let zones = MonitorPlacementZones(geometry: try LiveTopsRoom.room([bed]), vents: [])
         let aim = try XCTUnwrap(zones.aim(at: SIMD3(1.5, floorY, 2.3)))

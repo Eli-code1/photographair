@@ -121,7 +121,7 @@ class PreviousScanHoldTests: ProjectStoreTestCase {
             do {
                 _ = try await PreviousScanHold.setAside(store: store, projectID: room.projectID, roomID: UUID(), at: now)
                 XCTFail("expected an error")
-            } catch {}
+            } catch is PersistenceError {}
             let geometry = try await store.loadGeometry(projectID: room.projectID, roomID: room.roomID)
             XCTAssertNotNil(geometry)
         }

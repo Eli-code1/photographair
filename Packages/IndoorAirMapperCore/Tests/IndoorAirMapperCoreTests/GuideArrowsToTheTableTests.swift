@@ -215,7 +215,9 @@ final class GuideArrowsToTheTableTests: XCTestCase {
         let way = try XCTUnwrap(guide.way(from: SIMD3(0.8, 1.3, 2.4)))
         let chair = try XCTUnwrap(SensorSpotGuide.footprint(of: try XCTUnwrap(room.chair)))
         let points = guide.stripPoints(for: way)
-        guard let wayEnd = way.points.last, let last = points.last, points.count > way.points.count else { return }
+        let wayEnd = try XCTUnwrap(way.points.last)
+        let last = try XCTUnwrap(points.last)
+        XCTAssertGreaterThan(points.count, way.points.count, "the strip has a step on past the way's end")
         let count = 20
         for step in 0...count {
             let point = wayEnd + (last - wayEnd) * (Float(step) / Float(count))

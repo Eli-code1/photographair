@@ -35,7 +35,8 @@ final class OwnPictureCheckTests: XCTestCase {
 
     func testEachFaultIsNamed() {
         let failures = OwnPictureCheck.failures(seenBrightness: 0.01, agreement: 0.2, crossOffsetPoints: 30)
-        XCTAssertEqual(failures.count, 3)
+        XCTAssertEqual(failures, ["the screen shows no picture", "the picture on screen is not the camera image in its place",
+                                  "a point placed at the cross is not drawn at the cross"])
         XCTAssertEqual(OwnPictureCheck.failures(seenBrightness: nil, agreement: nil, crossOffsetPoints: nil).count, 3)
     }
 

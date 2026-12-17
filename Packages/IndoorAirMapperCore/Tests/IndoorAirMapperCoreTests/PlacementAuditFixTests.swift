@@ -295,6 +295,8 @@ final class TypedPositionAuditTests: XCTestCase {
         do {
             try await editor.applySamplerEdit(id: sampler.id, values: values, originalValues: values, position: position, locale: posix, now: AnnotationEditorTestSupport.date)
             XCTFail("a number too large for a position must not close the sheet as if saved")
-        } catch {}
+        } catch is PersistenceError {}
+        let reloaded = try await AnnotationEditor(store: store, projectID: projectID, roomID: roomID).load()
+        XCTAssertEqual(reloaded.samplers.first { $0.id == sampler.id }?.transform.position, sampler.transform.position, "nothing was saved")
     }
 }

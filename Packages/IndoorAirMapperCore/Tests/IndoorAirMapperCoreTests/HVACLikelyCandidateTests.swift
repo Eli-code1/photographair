@@ -141,6 +141,7 @@ final class HVACLikelyCandidateTests: XCTestCase {
             XCTAssertTrue(HVACSureCandidateRule.isSure(candidate, level: level) || HVACLikelyCandidateRule.isLikely(candidate, level: level))
             XCTAssertEqual(highlight.style == .sure, HVACSureCandidateRule.isSure(candidate, level: level))
         }
+        XCTAssertTrue(highlights.contains { $0.candidateID == candidates[0].id }, "the vent seen 36 times is drawn")
         XCTAssertFalse(highlights.contains { $0.candidateID == candidates[1].id }, "seen once is neither")
     }
 }

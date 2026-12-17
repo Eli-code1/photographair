@@ -28,6 +28,7 @@ final class DesignCPlacingTests: XCTestCase {
         let hit = RoomModelHit(position: SIMD3<Float>(0, 0, 0), normal: SIMD3<Float>(0, 1, 0), target: .surface(kind: .floor, id: UUID()), distance: 3)
         var placement = RoomModelPlacement(hit: hit)
         for _ in 0..<12 { placement.nudge(.up, cameraRight: SIMD3<Float>(1, 0, 0), geometry: nil) }
+        XCTAssertEqual(placement.position.y, 12 * RoomModelPlacement.nudgeStepMeters, accuracy: 1e-5, "twelve steps up lifted it 12 cm")
         let floorY = (demoGeometry.spatialContext.floorY ?? 0)
         let lifted = RoomModelPlacement(hit: RoomModelHit(position: SIMD3<Float>(0, floorY + 1.2, 0), normal: SIMD3<Float>(0, 1, 0), target: .surface(kind: .floor, id: UUID()), distance: 3))
         XCTAssertEqual(ReviewHeightColumn.value(of: lifted, geometry: demoGeometry, locale: english), "1.20 m")

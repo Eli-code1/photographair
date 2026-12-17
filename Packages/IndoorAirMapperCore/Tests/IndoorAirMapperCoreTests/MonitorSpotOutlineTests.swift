@@ -110,7 +110,7 @@ final class MonitorSpotOutlineTests: XCTestCase {
     /// A ragged patch: the loops together are always as long as the cells' perimeter, every step a grid side, and
     /// the cells' area is what the loops enclose.
     func testTheLoopsAreAsLongAsThePerimeterOfAnyCells() {
-        var generator = SystemRandomNumberGenerator()
+        var generator = SeededGenerator(seed: 135)  // seeded, so a failing patch comes back the same every run
         for _ in 0..<40 {
             var list: [(Int, Int)] = []
             for row in 0..<7 {
