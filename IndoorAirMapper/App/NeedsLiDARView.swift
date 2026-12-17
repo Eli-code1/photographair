@@ -25,6 +25,8 @@ struct NeedsLiDARView: View {
         remembers && UserDefaults.standard.bool(forKey: LiDARGate.demoOpenedKey)
     }
     @State private var isOpening = false
+    /// The demo couldn't be opened; a calm line under the button says so (`AppMessage.deviceNeedsLiDARDemoNotOpened`).
+    @State private var demoFailed = false
 
     var body: some View {
         if showsDemo {
@@ -56,6 +58,13 @@ struct NeedsLiDARView: View {
             .disabled(isOpening)
             .padding(.top, 8)
             .accessibilityIdentifier("needsLiDAR.demoButton")
+            if demoFailed {
+                Text(LiDARGate.demoNotOpened)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 480)
+                    .accessibilityIdentifier("needsLiDAR.demoNotOpened")
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -66,6 +75,7 @@ struct NeedsLiDARView: View {
 
     private func openDemo() async {
         isOpening = true
+        demoFailed = false
         defer { isOpening = false }
         do {
             let store = environment.projectStore
@@ -77,6 +87,7 @@ struct NeedsLiDARView: View {
             showsDemo = !LiDARGate.showsNeedsLiDAR(.needsLiDAR, demoWasOpened: true)
         } catch {
             AppLog.app.error("Demo project could not be opened: \(error.localizedDescription, privacy: .public)")
+            demoFailed = true
         }
     }
 }

@@ -76,6 +76,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case deviceCannotScan, deviceNeedsLiDAR
     /// Task b100: the one button of the needs LiDAR screen.
     case deviceNeedsLiDARDemo
+    /// The demo room couldn't be opened from that button.
+    case deviceNeedsLiDARDemoNotOpened
 
     // Task 53: coming back to a room later.
     case captureFindAgainLater
@@ -242,6 +244,9 @@ public enum AppMessage: String, Sendable, CaseIterable {
         // Design E (review D, A3): nothing to do now, so a quiet line, not a warning.
         case .deviceCannotScan, .deviceNeedsLiDAR, .deviceNeedsLiDARDemo:
             return .information
+        // The button did nothing visible, so a calm line says so and what to do.
+        case .deviceNeedsLiDARDemoNotOpened:
+            return .shouldKnow
         // Task 53.
         case .captureFindAgainLater, .annotateFindingTheRoom:
             return .information
@@ -430,7 +435,8 @@ public enum AppMessage: String, Sendable, CaseIterable {
             return .export
         case .statusCritical, .statusLowStorage, .statusCameraNotAskedYet, .settingsAcknowledgements:
             return .settings
-        case .deviceCannotScan, .deviceNeedsLiDAR, .deviceNeedsLiDARDemo, .releaseNotesWhatsNew, .firstRunPractice:
+        case .deviceCannotScan, .deviceNeedsLiDAR, .deviceNeedsLiDARDemo, .deviceNeedsLiDARDemoNotOpened, .releaseNotesWhatsNew,
+             .firstRunPractice:
             return .firstScreen
         // Task 53.
         case .captureFindAgainLater:
@@ -667,6 +673,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
 
         case .deviceNeedsLiDAR: return [LiDARGate.title, LiDARGate.line]
         case .deviceNeedsLiDARDemo: return [LiDARGate.demoButton]
+        case .deviceNeedsLiDARDemoNotOpened: return [LiDARGate.demoNotOpened]
 
         // Task 53.
         case .captureFindAgainLater: return [WorldMapCaptureHint.text]

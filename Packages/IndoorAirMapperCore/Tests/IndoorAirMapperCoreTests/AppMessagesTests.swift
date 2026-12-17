@@ -102,6 +102,7 @@ final class AppMessagesTests: XCTestCase {
         .deviceCannotScan: .information,
         .deviceNeedsLiDAR: .information,
         .deviceNeedsLiDARDemo: .information,
+        .deviceNeedsLiDARDemoNotOpened: .shouldKnow,
         // Task 53: coming back to a room later.
         .captureFindAgainLater: .information,
         .annotateFindingTheRoom: .information,

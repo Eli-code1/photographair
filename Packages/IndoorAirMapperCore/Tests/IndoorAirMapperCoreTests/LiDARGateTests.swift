@@ -47,6 +47,14 @@ final class LiDARGateTests: XCTestCase {
         XCTAssertEqual(AppMessage.deviceNeedsLiDARDemo.texts, [LiDARGate.demoButton])
     }
 
+    /// The button used to do nothing visible when the demo couldn't be opened (the error went only to the log).
+    func testADemoThatDidNotOpenSaysSoCalmly() {
+        XCTAssertEqual(LiDARGate.demoNotOpened, "Tap Look at the Demo Room again: the demo room didn't open.")
+        XCTAssertEqual(AppMessage.deviceNeedsLiDARDemoNotOpened.kind, .shouldKnow)
+        XCTAssertEqual(AppMessage.deviceNeedsLiDARDemoNotOpened.place, .firstScreen)
+        XCTAssertEqual(AppMessage.deviceNeedsLiDARDemoNotOpened.texts, [LiDARGate.demoNotOpened])
+    }
+
     /// Round 2 of the blind review: a person without LiDAR who opened the demo found the needs-LiDAR screen again at
     /// every launch, since the choice lived only as long as the screen.
     func testOnceTheDemoWasOpenedTheAppOpensToTheProjects() {

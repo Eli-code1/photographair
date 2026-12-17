@@ -21,6 +21,8 @@ public enum LiDARGate {
 
     /// Task b100: a device without LiDAR can still see the app's screens, on the demo room.
     public static let demoButton = "Look at the Demo Room"
+    /// Under the button when the demo room couldn't be opened (`AppMessage.deviceNeedsLiDARDemoNotOpened`).
+    public static let demoNotOpened = "Tap Look at the Demo Room again: the demo room didn't open."
 
     /// Where the choice to look at the demo is kept, so the next launch opens to the projects.
     public static let demoOpenedKey = "lidarGate.demoOpened"
