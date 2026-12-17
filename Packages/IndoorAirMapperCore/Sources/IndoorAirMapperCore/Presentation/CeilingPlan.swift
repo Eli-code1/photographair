@@ -14,6 +14,9 @@ public struct CeilingPlan: Equatable, Sendable {
     public static let gridSpacingMeters: Float = 0.5
     /// A vent this close to the ceiling height is drawn on the ceiling.
     public static let ventOnCeilingToleranceMeters: Float = 0.15
+    /// Lines across a room 500 m wide. Past that the walls came from a damaged file, and the ceiling shows its outline
+    /// only: a grid at every half meter of such a room was hundreds of thousands of lines for Review in 3D to draw.
+    public static let maximumGridLinesPerAxis = 1_000
 
     public var y: Float
     public var outline: [Segment]
@@ -47,10 +50,11 @@ public struct CeilingPlan: Equatable, Sendable {
             // axis 0: lines of constant x running along z; axis 1: constant z along x.
             let (low, high) = axis == 0 ? (minX, maxX) : (minZ, maxZ)
             let margin = gridSpacingMeters * 0.1
-            var k = (low / gridSpacingMeters).rounded(.up)
-            while k * gridSpacingMeters < high {
-                let value = k * gridSpacingMeters
-                k += 1
+            // Whole numbers of steps, counted as Int: far from the start a Float count plus one stays the same number.
+            let first = (low / gridSpacingMeters).rounded(.up), end = (high / gridSpacingMeters).rounded(.up)
+            guard abs(first) < 1e6, abs(end) < 1e6, end - first <= Float(maximumGridLinesPerAxis) else { continue }
+            for k in Int(first)..<max(Int(first), Int(end)) {
+                let value = Float(k) * gridSpacingMeters
                 guard value > low + margin, value < high - margin else { continue }
                 let crossings = feet.compactMap { crossing(of: $0, at: value, axis: axis) }.sorted()
                 for (a, b) in zip(crossings, crossings.dropFirst()) where b - a > margin {
