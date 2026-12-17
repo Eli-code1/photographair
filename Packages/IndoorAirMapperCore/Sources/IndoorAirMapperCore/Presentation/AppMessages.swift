@@ -968,7 +968,7 @@ public extension ExportChecklistRowStyle {
 
 public extension SystemStatusRow {
     /// Nil for a row that is fine. Low storage is what the user would want to know before they
-    /// scans. A camera that was not asked for yet is asked for by the app itself.
+    /// scan. A camera that was not asked for yet is asked for by the app itself.
     var messageKind: MessageKind? {
         switch level {
         case .ok: return nil

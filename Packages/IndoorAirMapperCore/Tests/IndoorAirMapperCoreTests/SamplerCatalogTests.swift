@@ -381,7 +381,7 @@ final class SamplerCatalogTests: XCTestCase {
         }
     }
 
-    /// Only the Apollo body (owner's calipers) is sized from a source. The AerosolSense parts are measured on the owner's
+    /// Only the Apollo body (owner's calipers) and the OOTA's filter are sized from a source. The AerosolSense parts are measured on the owner's
     /// photos, scaled by the listing's width, so they are estimates too. Everything else is by eye.
     func testEveryEstimatedDimensionIsFlagged() {
         // The OOTA's filter: the exposed diameter on the designer's research day poster (task 105).

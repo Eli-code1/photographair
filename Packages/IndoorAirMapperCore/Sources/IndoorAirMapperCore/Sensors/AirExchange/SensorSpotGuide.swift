@@ -891,7 +891,7 @@ public struct SensorSpotGuide: Sendable {
         return simd_distance(point, a + ab * t)
     }
 
-    /// The two segments cross (touching at an end counts).
+    /// The two segments cross. Touching at an end, or lying on one line, does not count.
     static func segmentsCross(_ p1: SIMD2<Float>, _ p2: SIMD2<Float>, _ q1: SIMD2<Float>, _ q2: SIMD2<Float>) -> Bool {
         func side(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>) -> Float {
             (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
