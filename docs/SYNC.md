@@ -394,7 +394,7 @@ The checks start as early as they can (`PicturePrecheck`):
 #### Select All and Deselect All (task 102, the owner's decision of 2026-11-25)
 
 Eli: "Select all should mark every one as stays on this iPad. Deselect all should remove marks from everything making it
-available to upload." And: "No clearing one at a time. We have approval for this." A picture marked to stay on this iPad
+available to upload." And: "No clearing one at a time." A picture marked to stay on this iPad
 is the selected one on the grid (the lock and the outline), as a single tap already shows it. One small button sits
 beside the line of counts over the grid, as in Photos:
 
