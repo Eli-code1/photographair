@@ -77,6 +77,32 @@ final class CeilingPlanTests: XCTestCase {
         XCTAssertFalse(plan.ventIDs.contains(soffit.id))
     }
 
+    /// A damaged room-geometry.json can hold walls any distance apart. A grid at every half meter of a room 100 km across
+    /// was 400,000 lines for Review in 3D to draw, so past `maximumGridLinesPerAxis` the ceiling shows its outline only.
+    func testAHugeRoomGetsItsOutlineButNoGrid() throws {
+        let plan = try XCTUnwrap(CeilingPlan.plan(geometry: squareRoom(side: 100_000, center: .zero), hvac: []))
+        XCTAssertEqual(plan.outline.count, 4)
+        XCTAssertTrue(plan.grid.isEmpty, "\(plan.grid.count) grid lines")
+    }
+
+    /// Far from the start the steps of half a meter are lost in the numbers, and the grid's count never moved on.
+    func testARoomFarAwayGetsItsOutlineButNoGrid() throws {
+        let plan = try XCTUnwrap(CeilingPlan.plan(geometry: squareRoom(side: 100_000, center: SIMD2(1e8, 1e8)), hvac: []))
+        XCTAssertEqual(plan.outline.count, 4)
+        XCTAssertTrue(plan.grid.isEmpty)
+    }
+
+    private func squareRoom(side: Float, center: SIMD2<Float>) throws -> RoomGeometry {
+        let half = side / 2
+        let outline: [SIMD2<Float>] = [SIMD2(-half, -half), SIMD2(half, -half), SIMD2(half, half), SIMD2(-half, half)].map { $0 + center }
+        let walls = try zip(outline, outline.dropFirst() + [outline[0]]).map { a, b -> RoomSurface in
+            let middle = (a + b) / 2
+            let along = b - a
+            return try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(middle.x, 1.5, middle.y), width: simd_length(along), height: 3, yaw: atan2(along.x, along.y) + .pi / 2)
+        }
+        return RoomGeometry(source: .fixture, surfaces: walls, objects: [], capturedAt: Date(timeIntervalSince1970: 0))
+    }
+
     func testNoPlanWithoutWalls() {
         let empty = RoomGeometry(source: .fixture, surfaces: [], objects: [], capturedAt: Date(timeIntervalSince1970: 0))
         XCTAssertNil(CeilingPlan.plan(geometry: empty, hvac: []))
