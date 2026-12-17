@@ -2,12 +2,19 @@
   {
     "build": 108,
     "date": "2026-12-16",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "title": "Room scans and air sampling",
     "lines": [
       "The scanner checks which camera session it uses when a scan starts.",
       "The rings that mark suggested sampling spots are easier to see from above.",
       "Damaged room or photo records are less likely to interrupt a scan or export."
+    ],
+    "highlights": [
+      {
+        "image": "whatsnew-scan-first",
+        "title": "See suggested sampling spots",
+        "text": "In Review in 3D, look down at the room to see the rings marking suggested sampling spots. Each ring now follows the stand as it turns."
+      }
     ]
   },
   {
