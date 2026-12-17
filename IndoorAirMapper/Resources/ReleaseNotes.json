@@ -1,5 +1,16 @@
 [
   {
+    "build": 108,
+    "date": "2026-12-16",
+    "version": "1.0.1",
+    "title": "Room scans and air sampling",
+    "lines": [
+      "The scanner checks which camera session it uses when a scan starts.",
+      "The rings that mark suggested sampling spots are easier to see from above.",
+      "Damaged room or photo records are less likely to interrupt a scan or export."
+    ]
+  },
+  {
     "build": 106,
     "date": "2026-12-01",
     "version": "1.0",
