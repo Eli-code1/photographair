@@ -159,10 +159,15 @@ public enum CO2SessionRules {
         CO2ReadingsJoin.joined(readings.filter { $0.sensorID == sensorID && $0.time >= start && $0.time < stop })
     }
 
+    /// The most minutes a reading has: 60 days, more than the sensor's log holds at its longest interval (5,040
+    /// readings 10 minutes apart, 35 days). A damaged sessions file can hold any start and stop, and a minute for
+    /// every minute since the year 1 would run the iPad out of memory.
+    public static let longestMinutes = 60 * 24 * 60
+
     /// The whole minutes from start to stop with their reading (the first of the minute, the log's
-    /// before one seen in passing) and flags.
+    /// before one seen in passing) and flags, at most `longestMinutes`.
     public static func minutes(start: Date, stop: Date, sensorID: String, readings: [CO2Reading]) -> [CO2SessionMinute] {
-        let count = max(0, Int((stop.timeIntervalSince(start) / 60).rounded(.down)))
+        let count = Int(min(max(0, (stop.timeIntervalSince(start) / 60).rounded(.down)), Double(longestMinutes)))
         let end = start.addingTimeInterval(Double(count * 60))
         var minutes = (0..<count).map { CO2SessionMinute(index: $0, start: start.addingTimeInterval(Double($0 * 60)), reading: nil, flags: []) }
         for reading in sessionReadings(start: start, stop: end, sensorID: sensorID, readings: readings) {
