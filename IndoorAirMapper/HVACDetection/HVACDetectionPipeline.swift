@@ -814,6 +814,7 @@ final class HVACDetectionPipeline {
             stats.savesSucceeded += 1
         } else {
             stats.savesFailed += 1
+            saveSchedule.markSaveFailed()
         }
     }
 

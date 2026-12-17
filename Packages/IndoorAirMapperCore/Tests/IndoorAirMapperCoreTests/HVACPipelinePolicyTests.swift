@@ -84,3 +84,25 @@ final class HVACPipelinePolicyTests: XCTestCase {
         XCTAssertTrue(HVACPipelinePolicy.isDetectionOverdue(startedAt: 100, now: 105))
     }
 }
+
+/// A save of hvac-candidates.json that failed (a full disk for a moment) is tried again: before the fix the schedule
+/// took it as saved, so the file stayed behind the list until the next change.
+final class HVACCandidateSaveRetryTests: XCTestCase {
+    func testAFailedSaveIsTriedAgainAfterTheInterval() {
+        var schedule = HVACCandidateSaveSchedule()
+        schedule.markChanged()
+        XCTAssertTrue(schedule.shouldSave(now: 10))
+        schedule.markSaveFailed()
+        XCTAssertFalse(schedule.shouldSave(now: 11), "not sooner than the interval")
+        XCTAssertTrue(schedule.shouldSave(now: 12), "tried again with no new change")
+        XCTAssertFalse(schedule.shouldSave(now: 14), "once it went, nothing is left")
+    }
+
+    func testAFailedSaveIsWrittenAtTheStop() {
+        var schedule = HVACCandidateSaveSchedule()
+        schedule.markChanged()
+        XCTAssertTrue(schedule.shouldSave(now: 10))
+        schedule.markSaveFailed()
+        XCTAssertTrue(schedule.shouldSaveOnStop())
+    }
+}

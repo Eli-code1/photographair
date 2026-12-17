@@ -70,6 +70,11 @@ public struct HVACCandidateSaveSchedule: Sendable {
         return true
     }
 
+    /// The save that `shouldSave` asked for failed: it is due again after the interval, and at the stop.
+    public mutating func markSaveFailed() {
+        hasUnsavedChanges = true
+    }
+
     public mutating func shouldSaveOnStop() -> Bool {
         defer { hasUnsavedChanges = false }
         return hasUnsavedChanges
