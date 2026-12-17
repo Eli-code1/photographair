@@ -87,3 +87,5 @@ Checked before this update: the full package suite (6,602 of 6,602 passed) and t
 Not changed, for the controller: the vent picture rules, which were measured again on public photos of other buildings on their own branch and wait for the owner's decision; files with another agent's work in progress that still need the same text fixes; whether the app is offered in the United States only; training pictures in an export, which skip the check photos get; and the parts set aside above.
 
 The scan start fault itself still needs its iPad check, as the fifth checkpoint says.
+
+Later the same day the changed parts were read again: the review now documents 286,835 of 353,098 text lines (about 81 percent), and everything left is in the parts set aside. That pass found one more fault, fixed with a check that failed first: the lab viewer showed no height above the floor for vents and samplers in rooms the app sent itself, since the app stores their place as a transform. A door or window set to Not Sure also reads that way in its change history now. The full package suite passed again (6,602 of 6,602).
