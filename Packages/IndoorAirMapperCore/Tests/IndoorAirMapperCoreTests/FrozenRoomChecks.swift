@@ -653,9 +653,15 @@ enum FrozenRoomChecks {
             return nearest.sorted()[nearest.count / 2]
         }
 
+        /// A point past any room (a damaged file) goes into the square at the edge, within what a 32-bit whole number
+        /// holds.
         static func key(_ x: Float, _ z: Float) -> SIMD2<Int32> {
-            SIMD2(Int32((x / bucketMeters).rounded(.down)), Int32((z / bucketMeters).rounded(.down)))
+            func square(_ value: Float) -> Int32 { Int32(min(max((value / bucketMeters).rounded(.down), -bucketLimit), bucketLimit)) }
+            return SIMD2(square(x), square(z))
         }
+
+        /// 50,000 km either way.
+        private static let bucketLimit: Float = 1_000_000_000
 
         /// The points within `radius` of (x, z), seen from above, and maybe a few more.
         func near(_ point: SIMD3<Float>, radius: Float) -> [SIMD3<Float>] {
