@@ -49,7 +49,6 @@ It only reads, with the sign-in the browser already has. It never writes, never 
 | A room's files | By name without the hash part, so both layouts work: the relay's plain names (`room.json`, `room-geometry.json`, `annotations.json`, `co2-sessions.json`, `co2-readings.csv`, `photos/<id>.jpg`) and the app's direct sync names (`room/room-geometry.22b98a45e061.json`, `sensor/co2-readings.<hash>.csv`, `photos/001.<hash>.jpg`). When a file is there in several versions, the newest by the server's date wins. |
 | The project's name | `project.json` in the project folder, or `project/project.<hash>.json`. |
 | Names and counts for the list | `GET /query/<lab folder>/selectRows.api` for the lists `RoomsLatest`, `Rooms` and `Devices`. A list that isn't there is skipped; the room's own files fill in. |
-
 | A room's pictures | `photos/`, `dataset-frames/` (the scan's own pictures, one every 2 seconds) and `answered-pictures/`, each picture with the `.json` of the same name beside it: the camera's place, direction and lens for a scan picture, the answer for an answered one. A photo's facts come from `annotations.json` (`relativePath`, `category`, `note`, `cameraTransform` when the app kept one); a vent's photo is the one its `referencePhotoID` names. Pictures load only as they scroll into view. |
 
 It never opens the world map or the room model.
