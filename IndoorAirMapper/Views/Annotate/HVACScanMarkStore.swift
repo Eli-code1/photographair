@@ -106,6 +106,9 @@ enum HVACScanMarkStore {
     /// Task b119: the earlier scan came back with its own marks file, so the copy here is read again.
     static func forget(_ roomID: UUID) {
         memory[roomID] = nil
+        // The file is read again, so whether it could be read is asked again too (after a put back it is the earlier
+        // scan's file).
+        unreadable.remove(roomID)
     }
 
     /// Marks or unmarks one candidate, and writes the file at once.

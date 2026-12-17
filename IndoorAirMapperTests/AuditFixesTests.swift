@@ -147,4 +147,26 @@ final class AuditFixesTests: AppModelTestCase {
         let url = try XCTUnwrap(found)
         XCTAssertEqual(try Data(contentsOf: url), damaged, "the marks file nobody could read is as it was")
     }
+
+    /// After a scan is put back the room's marks file is the earlier scan's, readable again. Forgetting the room must
+    /// forget that its old file couldn't be read, or every later tap stayed in memory only until the next launch.
+    func testForgettingARoomAlsoForgetsThatItsMarksFileCouldNotBeRead() async throws {
+        let environment = environment()
+        let store = environment.projectStore
+        let bundle = try await DemoClassroom.install(into: store)
+        let room = try await store.createRoom(projectID: bundle.project.id, name: "Marks")
+        try await store.saveArtifact(Data("not a marks file".utf8), kind: .scanMarks, projectID: bundle.project.id, roomID: room.id)
+        defer { HVACScanMarkStore.forget(room.id) }
+        _ = await HVACScanMarkStore.marks(store: store, projectID: bundle.project.id, roomID: room.id)
+
+        try await HVACScanMarkFiles.write([], store: store, projectID: bundle.project.id, roomID: room.id)
+        HVACScanMarkStore.forget(room.id)
+        let tapped = UUID()
+        await HVACScanMarkStore.set(tapped, marked: true, store: store, projectID: bundle.project.id, roomID: room.id,
+                                    at: Date(timeIntervalSince1970: 1_800_000_000))
+        await HVACScanMarkStore.flush()
+
+        let saved = try await HVACScanMarkFiles.load(store: store, projectID: bundle.project.id, roomID: room.id)
+        XCTAssertEqual(saved?.map(\.candidateID), [tapped], "the tap reached the readable file")
+    }
 }
