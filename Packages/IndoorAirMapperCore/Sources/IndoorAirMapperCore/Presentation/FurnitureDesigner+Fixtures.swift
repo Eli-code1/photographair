@@ -163,7 +163,7 @@ extension FurnitureDesigner.Builder {
 
     /// Solid steps rising from the front of the box to the back, each about 18 cm high.
     func stairs() -> FurnitureModel {
-        let count = min(max(Int((size.y / FurnitureDesigner.stepHeightMeters).rounded()), 1), 40)
+        let count = FurnitureDesigner.count((size.y / FurnitureDesigner.stepHeightMeters).rounded(), within: 1...40)
         let rise = size.y / Float(count)
         let run = size.z / Float(count)
         var parts: [FurniturePart] = []
