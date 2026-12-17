@@ -1,9 +1,10 @@
 import Foundation
 import simd
 
-/// Task 59, point 3: camera pictures of a scan saved for the owner's dataset, so their rooms can be
-/// boxed by hand and the trained vent detector measured and trained again on real frames
-/// (docs/VENT-DETECTOR.md). Only while the Diagnostics switch is on (`FeatureFlags.datasetFrameCapture`).
+/// Task 59, point 3: camera pictures of a scan saved for the lab's dataset, so real frames can be
+/// boxed by hand and the vent detector measured on them (docs/VENT-DETECTOR.md; the owner's own rooms
+/// are a test set, never trained on). While Settings, Research pictures, "Save scan pictures" is on
+/// (`FeatureFlags.datasetFrameCapture`, on by default).
 ///
 /// One picture every `intervalSeconds` of the capture, at most `maximumPerScan` per scan, the
 /// camera image at its own size as a JPEG of quality `jpegQuality`, nothing of the detection drawn
@@ -12,8 +13,9 @@ import simd
 ///
 ///     rooms/<room-id>/dataset-frames/frame-0001.jpg, frame-0001.json, ...
 ///
-/// They are the owner's raw pictures of the rooms: the export leaves them out and its README does
-/// not name them. They are pulled from the iPad with the room's files. Deleting the room deletes them.
+/// They are raw pictures of the rooms: the export leaves them out and its README doesn't name them.
+/// Once checked like any picture they go to the lab as `dataset-frames` (docs/SYNC.md); they also
+/// come off the iPad with the room's files. Deleting the room deletes them.
 public enum DatasetFrames {
     public static let switchTitle = "Save scan pictures for the dataset"
     public static let folderName = "dataset-frames"
