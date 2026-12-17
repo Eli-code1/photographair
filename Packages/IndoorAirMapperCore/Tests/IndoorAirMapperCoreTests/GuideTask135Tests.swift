@@ -173,7 +173,7 @@ final class GuideTask135Tests: XCTestCase {
         XCTAssertNil(MonitorPlacementTarget.followedSpot(of: target, in: spots), "room at the spot: it stays")
     }
 
-    // MARK: - Room 96ECB1A8: a refused spot stays refused
+    // MARK: - A room of the owner's: a refused spot stays refused
 
     private func twoSpots() -> [MonitorPlacementTarget] {
         [MonitorPlacementTarget(position: SIMD3(0, 1.1, 0), alongX: SIMD3(1, 0, 0), objectID: UUID(), patchIndex: 0,
