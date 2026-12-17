@@ -55,7 +55,7 @@ struct SharePicturesView: View {
                         .accessibilityIdentifier("sharePictures.project.\(project.id.uuidString)")
                     }
                 } header: {
-                    // Task b110 (the owner, 2026-11-18): so a name like "OC house" reads as a project.
+                    // Task b110 (the owner, 2026-11-18): so a project's name reads as a project.
                     if !projects.isEmpty {
                         Text(PicturesForResearch.projectsHeader)
                             .accessibilityIdentifier("sharePictures.projectsHeader")

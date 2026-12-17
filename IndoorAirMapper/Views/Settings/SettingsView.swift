@@ -130,7 +130,7 @@ struct SettingsView: View {
                 Text(SettingsText.title(of: .researchPictures))
             } footer: {
                 // Facts, not options: under the white rows. Task b110 (the owner, 2026-11-18): one line says the share is a
-                // file you send yourself, apart from the upload to the lab, and "Projects" over the counts says what "OC house" is.
+                // file you send yourself, apart from the upload to the lab, and "Projects" over the counts says a project's name is a project.
                 VStack(alignment: .leading, spacing: 8) {
                     Text(PicturesForResearch.rowLine)
                         .accessibilityIdentifier("settings.sharePicturesLine")
