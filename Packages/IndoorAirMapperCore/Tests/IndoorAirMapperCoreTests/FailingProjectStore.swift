@@ -10,6 +10,7 @@ actor FailingProjectStore: ProjectStoring {
     var failDeletePhoto = false
     var failSaveArtifact = false
     private var artifactThatFailsDeletion: RoomArtifact?
+    private var artifactThatFailsSave: RoomArtifact?
     var failSaveCandidateThumbnail = false
     /// How many times `saveAnnotations` was called, successful or not.
     var saveAnnotationsCalls: Int { saveAnnotationsCallCount }
@@ -37,6 +38,7 @@ actor FailingProjectStore: ProjectStoring {
     func setFailDeletePhoto(_ value: Bool) { failDeletePhoto = value }
     func setFailSaveArtifact(_ value: Bool) { failSaveArtifact = value }
     func setArtifactThatFailsDeletion(_ kind: RoomArtifact?) { artifactThatFailsDeletion = kind }
+    func setArtifactThatFailsSave(_ kind: RoomArtifact?) { artifactThatFailsSave = kind }
     func setFailSaveCandidateThumbnail(_ value: Bool) { failSaveCandidateThumbnail = value }
     func setSaveAnnotationsYieldCount(_ value: Int) { saveAnnotationsYieldCount = value }
     func setFailOnSaveAnnotationsCallNumber(_ value: Int?) { failOnSaveAnnotationsCallNumber = value }
@@ -104,7 +106,7 @@ actor FailingProjectStore: ProjectStoring {
     }
 
     func saveArtifact(_ data: Data, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {
-        if failSaveArtifact { throw Self.failure }
+        if failSaveArtifact || kind == artifactThatFailsSave { throw Self.failure }
         try await wrapped.saveArtifact(data, kind: kind, projectID: projectID, roomID: roomID)
     }
     func importArtifact(from sourceURL: URL, kind: RoomArtifact, projectID: UUID, roomID: UUID) async throws {

@@ -221,9 +221,16 @@ public enum WorldMapFiles {
         return WorldMapOnDisk(mapURL: mapURL, record: record)
     }
 
-    /// The map first, then its record: a record never describes a map that is not there.
+    /// The map first, then its record: a record never describes a map that is not there. When the record can't be
+    /// written, the record of the map before goes, so it never describes the new map; a map without its record still
+    /// counts, as not known.
     public static func save(mapData: Data, record: WorldMapRecord, store: any ProjectStoring, projectID: UUID) async throws {
         try await store.saveArtifact(mapData, kind: .worldMap, projectID: projectID, roomID: record.roomID)
-        try await store.saveArtifact(try JSONCoding.encoder().encode(record), kind: .worldMapRecord, projectID: projectID, roomID: record.roomID)
+        do {
+            try await store.saveArtifact(try JSONCoding.encoder().encode(record), kind: .worldMapRecord, projectID: projectID, roomID: record.roomID)
+        } catch {
+            try? await store.deleteArtifact(.worldMapRecord, projectID: projectID, roomID: record.roomID)
+            throw error
+        }
     }
 }

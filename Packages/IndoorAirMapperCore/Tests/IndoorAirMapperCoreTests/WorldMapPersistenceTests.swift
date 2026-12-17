@@ -175,3 +175,29 @@ final class WorldMapPersistenceTests: XCTestCase {
         XCTAssertTrue(ScanCaptureAdvice.isFinishAllowed(with: []))
     }
 }
+
+/// The new map was written but its record wasn't (a full disk for a moment): the record of the map before must not
+/// stay beside the new map and describe it.
+extension WorldMapPersistenceTests {
+    func testARecordThatFailsToSaveLeavesNoOldRecordBesideTheNewMap() async throws {
+        let store = FailingProjectStore(wrapping: ProjectStore(rootDirectory: root))
+        let project = try await store.createProject(ProjectDraft(name: "P", date: Date()))
+        let room = try await store.createRoom(projectID: project.id, name: "R")
+        let old = WorldMapRecord(
+            roomID: room.id, savedAt: Date(timeIntervalSince1970: 1_790_000_000), mappingStatus: .mapped,
+            bytes: 3, anchorCount: 2, includesTheMarker: true, secondsToGetTheMap: 0.3
+        )
+        try await WorldMapFiles.save(mapData: Data([1, 2, 3]), record: old, store: store, projectID: project.id)
+        await store.setArtifactThatFailsSave(.worldMapRecord)
+        var new = old
+        new.mappingStatus = .limited
+        new.bytes = 5
+        do {
+            try await WorldMapFiles.save(mapData: Data([4, 5, 6, 7, 8]), record: new, store: store, projectID: project.id)
+            XCTFail("the record's failure is still reported")
+        } catch {}
+        let read = await WorldMapFiles.read(store: store, projectID: project.id, roomID: room.id)
+        XCTAssertEqual(read.flatMap { try? Data(contentsOf: $0.mapURL) }, Data([4, 5, 6, 7, 8]))
+        XCTAssertNil(read?.record, "no record rather than the old map's")
+    }
+}
