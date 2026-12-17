@@ -409,7 +409,7 @@ writing. That is the owner's decision of 2026-11-25. The checks still mark flagg
 opens, single taps work as before, and, as for any tap made before a picture's answer (review E), a hold that comes in
 after a Deselect All shows the lock again before Done.
 
-#### Six pictures went to the lab by mistake (bughunt-pictures-sync.md, item 1)
+#### Six pictures went to the lab by mistake (the picture bug hunt, item 1)
 
 On build 96 Review Pictures turned every picture its checks hadn't finished into "Will upload" after 5 seconds (build 92's
 choice), read the look ahead's answers only when it opened, and Done wrote every tile's mark as the person's decision,
@@ -445,7 +445,7 @@ the 4,768 public test photos of task 84 (buildq 8yewoxes8) the app's own check g
 of the 0.5 cutoff, two each way. The iPad's own first load can't be measured from here: the flight recorder's line
 "people check model loaded ms=... units=gpu" says it on the next install.
 
-Since bughunt-scan-ar.md bug 3 (the camera stalled during "Processing room scan" while a model loaded), the people model's
+Since the scan bug hunt bug 3 (the camera stalled during "Processing room scan" while a model loaded), the people model's
 load starts only with no camera screen showing (`PicturePrecheckRule.startsThePeopleModelLoad`): at launch when
 `ARSessionManager.activeRoomID` is nil (the same sign the sync and the look ahead use for "a camera screen shows"), else
 the moment it turns nil (`RootView`). A pass waits for the load without starting it. A load that started before a scan

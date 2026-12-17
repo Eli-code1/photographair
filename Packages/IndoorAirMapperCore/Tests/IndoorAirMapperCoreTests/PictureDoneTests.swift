@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 88, the bug hunt of 2026-11-24 (bughunt-pictures-sync.md, item 1): on build 96 Review Pictures turned every
+/// Task 88, the bug hunt of 2026-11-24 (the picture bug hunt, item 1): on build 96 Review Pictures turned every
 /// picture its checks hadn't finished into "Will upload" after 5 seconds, read the look ahead's answers only at opening,
 /// and Done wrote every tile's mark as the person's decision, defaults included. Six pictures that had to stay (two with
 /// Eli's arm, four with text) went to the lab. Answers that come while the screen is open are picked up, Done keeps the
@@ -204,7 +204,7 @@ final class PictureDoneTests: XCTestCase {
         var value: Int { lock.withLock { count } }
     }
 
-    // MARK: The camera and the people model (bughunt-scan-ar.md, bug 3)
+    // MARK: The camera and the people model (the scan bug hunt, bug 3)
 
     /// Loading the people model while a camera screen runs can stall the camera, so its load starts only with the camera
     /// off; when a camera screen shows at launch, it starts when the camera stops.

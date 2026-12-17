@@ -2,7 +2,7 @@
 
 From build 88 on, PhotographAir no longer carries Apple's MobileCLIP-S2 image model (task b104).
 
-Why: the license of the model's weights allows use "exclusively for Research Purposes" and excludes product development and use in any commercial product or service. PhotographAir is going to the public App Store, so the owner took the model out to stay clearly on the good side of that license. The reasoning is in the legal memo, `legal-review-2026-11-16-mobileclip.md` in the controller's folder (`.superpowers/sdd/2026-09-27-indoor-air-mapper/`).
+Why: the license of the model's weights allows use "exclusively for Research Purposes" and excludes product development and use in any commercial product or service. PhotographAir is going to the public App Store, so the owner took the model out to stay clearly on the good side of that license. The reasoning is in a legal memo kept off GitHub.
 
 What changed:
 

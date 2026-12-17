@@ -28,7 +28,7 @@ struct PictureReviewView: View {
     @State private var timeIsUp = false
     @State private var checkEnded = false
     @State private var checking: Task<Void, Never>?
-    /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures the person tapped (a tile, or the preview's buttons). Done
+    /// Task 88 (the picture bug hunt, item 1): the pictures the person tapped (a tile, or the preview's buttons). Done
     /// saves these as the person's own choice, and every other picture by its default mark (task 107).
     @State private var tapped: Set<String> = []
     /// Review E: tapped before their checks answered, so a hold that comes later shows on the grid before Done.
@@ -220,7 +220,7 @@ struct PictureReviewView: View {
         return SyncVisionTextCheck()
     }
 
-    /// Task 88 (bughunt-pictures-sync.md, item 1): the newest answers of the checks, for the pictures nobody tapped, and
+    /// Task 88 (the picture bug hunt, item 1): the newest answers of the checks, for the pictures nobody tapped, and
     /// (review E) a hold for a picture tapped before its answer.
     private func takeNewAnswers() {
         let book = SyncPeopleBook.load(fromDirectory: directory)
@@ -268,7 +268,7 @@ struct PictureReviewView: View {
         updateNotice(book: book)
     }
 
-    /// Task 88 (bughunt-pictures-sync.md, item 1): Done records the person's own taps, and for every other picture its
+    /// Task 88 (the picture bug hunt, item 1): Done records the person's own taps, and for every other picture its
     /// default mark from the newest book (task 107: to upload unless a check flagged it).
     private func finish() {
         let done = PictureReview.done(tiles: tiles.map(\.sha256), shown: Dictionary(uniqueKeysWithValues: tiles.map { ($0.sha256, mark(for: $0)) }),

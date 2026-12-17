@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Build 79 voice pass (voice-audit-b79-report.md): the texts that no other test pinned.
+/// Build 79 voice pass: the texts that no other test pinned.
 final class VoiceB79Tests: XCTestCase {
     func testTheAirflowFailureNoteNamesReviewIn3D() {
         XCTAssertEqual(ReviewAirflowText.failureNote, "Estimated Air Movement couldn't be shown for this room; the rest of Review in 3D still works.")

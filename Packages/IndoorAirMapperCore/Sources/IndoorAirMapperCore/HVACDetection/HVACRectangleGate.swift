@@ -4,7 +4,7 @@ import simd
 
 /// Task 57: what is dropped before the tracker. The rectangle search reports at most
 /// `maximumObservations` rectangles per frame, and windows, door frames, and doors used to take
-/// those slots and the pictures of the frame first (spike-mobileclip-dataset-report.md: 24 of 63
+/// those slots and the pictures of the frame first (24 of 63
 /// vents found). They are set aside later anyway, so they are dropped as early as can be known.
 public enum HVACRectangleGate {
     /// Rectangles whose image center, projected into the room model, lies on a window, a door, or

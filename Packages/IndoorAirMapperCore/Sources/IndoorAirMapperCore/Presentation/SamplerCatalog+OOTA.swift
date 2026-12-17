@@ -1,10 +1,10 @@
 import Foundation
 import simd
 
-// The OOTA air sampler, designed by Ari Machtinger (task 105). Reference: Ari's research day poster,
-// 2026-10-22 ("Fourth draft.png", the newest found). The June 2026 first-test photo (2026-06-30, in
-// #air-sampling-general) is an older version; where the two differ, the poster wins. The Onshape workspace
-// OOTA V1.1 was seen only by another assistant (codex-oota-sampler-handoff.md), not by us. The design may
+// The OOTA air sampler, designed by a member of the lab (task 105). Reference: the designer's research day poster,
+// 2026-10-22 (the newest found). The June 2026 first-test photo (2026-06-30, shared in
+// the lab) is an older version; where the two differ, the poster wins. The Onshape workspace
+// OOTA V1.1 was seen only by another assistant (another assistant's notes), not by us. The design may
 // keep changing, and nobody has measured an assembled unit, so the model is PROVISIONAL: every size but
 // the filter's is an estimate. docs/OOTA-SAMPLER.md lists what is not known yet.
 // - The body: 126 by 126 mm (the CAD rim edges) and about 70 mm deep, about 55 percent of the width,

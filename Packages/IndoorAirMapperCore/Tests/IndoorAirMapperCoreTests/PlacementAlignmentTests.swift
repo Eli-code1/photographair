@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 118, the two audits of placing (audit-placement-alignment.md, audit-placement-flow.md):
+/// Task 118, the two audits of placing (the alignment audit and the flow audit):
 /// - the estimate measures its turn's error and leaves an unsure turn out (S3), and doesn't give up because one wall
 ///   has things in front of it (S4); its lines give the full transform and the signed median per wall direction (m4);
 /// - the scan's own samples are measured against the room model at the end of the scan, and a come back lines the

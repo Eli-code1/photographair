@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 120: the placement flow audit of build 100 (audit-placement-flow.md), M3, S1 to S8, S10, S11 and the minors.
+/// Task 120: the placement flow audit of build 100, M3, S1 to S8, S10, S11 and the minors.
 final class PlacementFlowAuditTests: XCTestCase {
     private let forbidden = ["tracking", "frame", "coordinate", "relocaliz", "features", "\u{2014}", "please", "!"]
 

@@ -3,7 +3,7 @@ import RealityKit
 import UIKit
 import simd
 
-/// Task 104, the guide's first version (co2-placement-ar-design.md), beside `SensorZoneRenderer`: what the camera
+/// Task 104, the guide's first version (the guide's design note), beside `SensorZoneRenderer`: what the camera
 /// draws to lead the person to the CO2 sensor's spot. All of it hangs under the AR view's marker anchor, so it hides
 /// while the iPad's place isn't confirmed (rule 11) and carries the true floor shift, as the green does.
 ///

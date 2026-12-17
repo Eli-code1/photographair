@@ -1,6 +1,6 @@
 import XCTest
 
-/// Task 104, the CO2 sensor guide's first version (co2-placement-ar-design.md, "How to test it"): the simulator has
+/// Task 104, the CO2 sensor guide's first version (the guide's design note, "How to test it"): the simulator has
 /// no camera, so the guide's screen pieces run in their harness (`-co2GuideHarness`) with made-up phases: the edge
 /// arrow at eight angles and straight behind, the two hint lines, Another Spot only with two spots, the marker
 /// without a line on the green, Larger Text, Reduce Motion and the VoiceOver labels. Every moment gets a screenshot,

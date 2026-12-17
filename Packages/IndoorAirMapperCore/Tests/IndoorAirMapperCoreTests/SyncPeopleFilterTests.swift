@@ -82,7 +82,7 @@ final class SyncPeopleFilterTests: XCTestCase {
         let file = room.appendingPathComponent(SyncPeopleBook.fileName)
         try Data(#"{"schemaVersion":1,"decisions":{"older-yes":"send","keep-here":"stays"}}"#.utf8).write(to: file)
 
-        // Task 88 (bughunt-pictures-sync.md, item 1, Eli's "Ask again"): an older book can't tell a tap from a default,
+        // Task 88 (the picture bug hunt, item 1, the owner's "Ask again"): an older book can't tell a tap from a default,
         // so an older "send" the checks don't back up is undecided again and waits for the person. A hold carries forward.
         let migrated = SyncPeopleBook.load(fromDirectory: room)
         XCTAssertFalse(migrated.lets(sha256: "older-yes"))

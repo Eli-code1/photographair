@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 119, the independent visuals audit (audit-placement-visuals.md): the sensor stands on the green, not in it
+/// Task 119, the independent visuals audit: the sensor stands on the green, not in it
 /// (M2); fades and glides instead of pops (S3, S4, S6, S8); a steadier floor for the strip (S2); the big arrow counts
 /// the panel as covering the strip (S10); a way that loops near itself doesn't make the strip jump (m10); a calm
 /// "Placed" line (m4) and a plainer line for a spot on the floor (m5). Made-up places, none of the owner's.

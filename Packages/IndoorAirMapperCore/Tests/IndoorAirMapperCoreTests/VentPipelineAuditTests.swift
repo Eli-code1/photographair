@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// The vent pipeline items of the code audit of build 96 (docs/code-audit-2026-11-24/vent-pipeline.md), task 96.
+/// The vent pipeline items of the code audit of build 96, task 96.
 final class VentPipelineAuditTests: XCTestCase {
     // MARK: PIPE-3
 

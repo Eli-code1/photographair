@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// Task 131 (B1 of ar-testing-plan.md, section 5, "The five minute walk"): a dev copy's test walk, so the owner can walk
+/// Task 131 (B1 of the AR testing plan, section 5, "The five minute walk"): a dev copy's test walk, so the owner can walk
 /// the same short route in each test room twice per build and each build can be compared fairly. With the switch on
 /// (Settings > Diagnostics, Developer, dev copies only), the CO2 sensor's camera screen shows one small step line
 /// through the walk, a Mark Corner button for two corners of the top, and two questions at the end. When the screen

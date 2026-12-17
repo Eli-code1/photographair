@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 127 (A2, ar-testing-plan.md section 4): the recorder's numbers for scoring a visit. Made-up rooms and made-up
+/// Task 127 (A2, the AR testing plan section 4): the recorder's numbers for scoring a visit. Made-up rooms and made-up
 /// readings, none of the owner's.
 final class CO2GuideMeasuresTests: XCTestCase {
     private let floorY = LiveTopsRoom.floorY

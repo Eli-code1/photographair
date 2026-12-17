@@ -7,7 +7,7 @@ import simd
 /// edge toward it and chevrons on the floor along a walkable way there. This is the plan of that way: the room's floor
 /// cut into cells, walls (with their doors and openings left open) and furniture blocked, and the shortest way through
 /// the free cells, straightened where nothing is in between. Numbers are about people and rooms, not tuned to any
-/// room. The guide's first version (co2-placement-ar-design.md in the task folder) draws it as a chevron strip
+/// room. The guide's first version (the guide's design note) draws it as a chevron strip
 /// (`GuideRibbon`): furniture gets half a person's width, the way starts at the nearest door for a person outside the
 /// room and at the nearest free floor for one standing inside a furniture box, and it ends half a metre before the
 /// spot's table.

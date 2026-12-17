@@ -1,7 +1,7 @@
 import Foundation
 
-/// Task 102. Build 97 on Eli's iPad: the people model's load started at launch with the camera off, and its practice
-/// prediction ran nine seconds into the scan, beside the camera (bughunt-scan-ar.md, bug 3: a model load beside the
+/// Task 102. Build 97 on the owner's iPad: the people model's load started at launch with the camera off, and its practice
+/// prediction ran nine seconds into the scan, beside the camera (the scan bug hunt, bug 3: a model load beside the
 /// camera can stall it). A load holds here, on its own background thread, until no camera screen shows. The app tells
 /// the gate when a camera screen opens and closes.
 public final class CameraOffGate: @unchecked Sendable {

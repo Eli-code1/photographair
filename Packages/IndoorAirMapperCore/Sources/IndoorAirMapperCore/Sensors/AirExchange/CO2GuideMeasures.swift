@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// Task 127 (A2, ar-testing-plan.md section 4): the numbers the flight recorder writes on a visit of the CO2 guide, so
+/// Task 127 (A2, the AR testing plan section 4): the numbers the flight recorder writes on a visit of the CO2 guide, so
 /// a visit can be scored. The owner on build 102: "It looked like the green thing was way. way off the table", and
 /// nothing in the log could say how far. Numbers only, no pictures; nothing here is ever shown on a placing screen.
 public enum CO2GuideMeasureConstants {

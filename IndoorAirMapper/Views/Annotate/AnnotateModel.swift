@@ -366,7 +366,7 @@ final class AnnotateModel {
     @ObservationIgnored private var aimWatch = AimWatch()
     /// Task 104: the aim marker's line changes only after the aim held its new state for about half a second.
     @ObservationIgnored private var aimSteadiness = SteadyShown<MonitorAim>.aimMarker()
-    /// Task 104, the guide's first version (co2-placement-ar-design.md): made once the spots are worked out, fed by
+    /// Task 104, the guide's first version (the guide's design note): made once the spots are worked out, fed by
     /// the AR view, nil outside the placing of the CO2 sensor.
     private(set) var co2Guide: CO2GuideModel?
     /// Task 104: the aim's verdict before it is steadied, for the guide's own half-second rest (`CO2GuidePhase`).

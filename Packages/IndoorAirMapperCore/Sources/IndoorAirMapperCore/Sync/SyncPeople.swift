@@ -49,7 +49,7 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     public var decisions: [String: PictureDecision] = [:]
     /// How many word boxes the text check counted in each picture. A count only, never the words.
     public var textBoxCounts: [String: Int] = [:]
-    /// Task 88 (bughunt-pictures-sync.md, item 1): the pictures whose decision a person made with their own tap on
+    /// Task 88 (the picture bug hunt, item 1): the pictures whose decision a person made with their own tap on
     /// Review Pictures (a tile or the preview's buttons), not a mark the screen put on by itself. Build 96 and before
     /// didn't keep this, so an older book reads as nobody having tapped anything.
     public var chosenByThePerson: Set<String> = []
@@ -108,7 +108,7 @@ public struct SyncPeopleBook: Codable, Sendable, Equatable {
     /// The one send decision: a person looked at this picture and left it as "can go". The sync and
     /// the zip of Share pictures for research both ask this.
     ///
-    /// Task 88 (bughunt-pictures-sync.md, item 1): a send decision is not enough by itself: a check that found a person
+    /// Task 88 (the picture bug hunt, item 1): a send decision is not enough by itself: a check that found a person
     /// or text holds the picture unless the person tapped this picture and allowed it.
     ///
     /// Task 107, the owner's decision of 2026-11-25 ("the default for a picture is uploaded to LabKey, and only if the
@@ -586,7 +586,7 @@ public enum PictureReview {
         }
     }
 
-    /// Task 88 (bughunt-pictures-sync.md, item 1): what Done records.
+    /// Task 88 (the picture bug hunt, item 1): what Done records.
     public struct Done: Equatable, Sendable {
         public var decisions: [String: PictureDecision]
         /// The pictures the person tapped themselves.

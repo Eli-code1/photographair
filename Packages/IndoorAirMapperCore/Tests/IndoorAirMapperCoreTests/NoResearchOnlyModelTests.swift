@@ -2,7 +2,7 @@ import XCTest
 @testable import IndoorAirMapperCore
 
 /// Task b104: Apple's MobileCLIP-S2 weights may be used for research only, and the app goes to the public
-/// App Store, so nothing of the model ships (legal-review-2026-11-16-mobileclip.md, docs/MOBILECLIP.md).
+/// App Store, so nothing of the model ships (docs/MOBILECLIP.md).
 /// Candidates carry no look from build 88 on; old files that have one still read (HVACVentLookTests).
 final class NoResearchOnlyModelTests: XCTestCase {
     private var repository: URL {

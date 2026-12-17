@@ -4,7 +4,7 @@ import simd
 
 #if DEBUG
 /// UI tests only (`-co2GuideHarness`): the CO2 sensor guide's screen pieces over a grey stand-in for the camera, since
-/// the simulator has no camera (task 104, co2-placement-ar-design.md "How to test it"). The real marker, edge arrow and
+/// the simulator has no camera (task 104, the guide's design note "How to test it"). The real marker, edge arrow and
 /// panel, driven by made-up phases; the real package rules decide the hint, the line and the arrows.
 ///
 /// - `-co2GuidePhase far|close|onGreen|offGreen|bestInRoom|floor|placed` (far when left out)

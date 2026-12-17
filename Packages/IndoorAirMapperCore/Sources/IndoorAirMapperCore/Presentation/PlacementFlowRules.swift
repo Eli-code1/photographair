@@ -1,6 +1,6 @@
 import Foundation
 
-// Task 120: the placement flow audit of build 100 (audit-placement-flow.md). The camera screen says one steady thing
+// Task 120: the placement flow audit of build 100. The camera screen says one steady thing
 // at a time, says what to do, and never says something that isn't happening.
 
 /// Audit S1: build 100's position check line changed eight times in 13 s ("Point the iPad at the floor", "Checking the

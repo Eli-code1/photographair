@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 118, the second review (task-118-review2.md) with the coordinator's decisions: the building can fake "held from
+/// Task 118, the second review, with the coordinator's decisions: the building can fake "held from
 /// behind" (M1), a pass must carry the stamp of its samples (M2), only a sample behind its wall votes against (S1), the
 /// ask's direction follows the person (S2), and the minors. Made-up rooms and noise; nothing tuned to the owner's rooms.
 final class StrongCorrectionSecondReviewTests: XCTestCase {

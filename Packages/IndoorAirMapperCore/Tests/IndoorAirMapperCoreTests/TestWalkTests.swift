@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 131 (B1 of ar-testing-plan.md, section 5): the test walk of a dev copy. One step line through the walk, Mark
+/// Task 131 (B1 of the AR testing plan, section 5): the test walk of a dev copy. One step line through the walk, Mark
 /// Corner for two corners of the top, two questions at the end, and one recorder line at close for the scorer.
 final class TestWalkTests: XCTestCase {
     private let roomID = UUID(uuidString: "1A2B3C4D-0000-4000-8000-000000000001")!

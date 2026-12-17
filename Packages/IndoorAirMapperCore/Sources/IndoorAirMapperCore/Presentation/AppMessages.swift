@@ -196,7 +196,7 @@ public enum AppMessage: String, Sendable, CaseIterable {
     case reviewPlacementSummary, reviewPlacementSpotNotes
     // Task 110: lining the room up by two of its corners when the saved map hasn't found it.
     case annotateCornerOffer, annotateTapTheCorners, annotateCornersAgain, annotateCornersNotPossible, annotateCornersCheckFailed
-    // Task 120 (audit-placement-flow.md): the suggestion in a dim room (S7), the line when the iPad looks for its place
+    // Task 120 (the placement flow audit): the suggestion in a dim room (S7), the line when the iPad looks for its place
     // on a camera screen (S2), and the CO2 panel's lines while the green isn't drawn yet (S3).
     case annotateTurnOnLights, annotateFindItsPlaceAgain, co2PlacingHoldOverTheSpot
     // Task 131: a dev copy's test walk: its step line, Mark Corner and the two questions; its switch and rows in Diagnostics.

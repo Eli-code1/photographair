@@ -43,7 +43,7 @@ Trained on all 368 boxed pictures of the set as of 2026-10-11 10:33 (414 vents b
 - **r2, homes held out (115 pictures, 106 vents):** first model 68 (it had trained on 49 of these pictures), six-v2 81; false 0.02 against 0.10. On the 66 home pictures nobody trained on: 31 against 46.
 - Where it gains: wall grilles (r1 9 to 17), floor registers (5 to 13), slots (7 to 10). Fans are its weakest label (few in the set).
 - **The owner's 77 real crops at confidence 0.5:** vent crops with a box 8 of 15 to 11 of 15; junk crops with a box 15 of 52 to 10 of 52; framed pictures 4 of 7 to 0 of 7.
-- Still untested on real camera frames of the iPad. Numbers: spike-createml-2-report.md.
+- Still untested on real camera frames of the iPad. Numbers: the second Create ML spike.
 
 ### The first model, six-tl-500 (builds 54 to 56)
 
@@ -54,7 +54,7 @@ The set then: 144 pictures, 158 vents.
 - **The owner's 77 real crops:** at confidence 0.5 it fires on 9 of 15 vent crops and on 20 of 52 junk crops (a ring light, round smoke detectors, outlets, blinds, framed pictures). The crops are cut-outs, not camera frames, so this is a weak test, but the gap between synthetic and real pictures is open.
 - **Speed on the Mac (M1):** 8 ms per picture through Vision. Not measured on an iPad.
 
-All numbers: spike-createml-report.md.
+All numbers: the first Create ML spike.
 
 ## On by default, with a caution
 
@@ -87,7 +87,7 @@ Task 60, the outlines during the scan follow the detector:
 
 ## The audit of build 97 (task 96)
 
-The code audit's vent items, fixed on task 96's branch, and the fixes of its independent review (task-96-review.md).
+The code audit's vent items, fixed on task 96's branch, and the fixes of its independent review.
 
 - Settling a row settles what the list folded into it (VENT-7, review M1): Vent, Not a Vent and the X also settle the other parts of a register joined from parts, a second sighting of it within 25 cm, and the tile around it, but never a kept row of its own or a tapped vent. The pipeline works these out while the row is still listed (`HVACCandidateSelection.settle`): with the row gone the selection keeps its parts as rows of their own.
 - Bring Back and deleting a vent (VENT-14, N4, review L8) let go of every spot suppressed for that thing: the row's spot, the tracker's own mean of a joined register, and each of its parts (`HVACCandidateTracker.isPart`: in the row's plane within half its longer side, facing its way, no larger than it). The room's other saved vents stay away.
@@ -233,7 +233,7 @@ Known limits: a lowered part more than 0.6 m from a wall shows only in the mesh,
 
 The visit camera's one-tap search (`VisionVentOutlineFinder`, the reticle's outline) cut out wrong too (task 142, found by task 136's review): it searched the middle 45 percent of the picture with Vision's `regionOfInterest` and mapped the corners from that region into the whole picture, but Vision reports them in the whole picture already, so the outline and its measured size shrank toward the middle. It now cuts the middle out as a picture of its own (`VentOutlineSearchRegion`) and puts the corners back, which is right whichever way Vision reports. The smallest rectangle it reports is still measured against the whole picture (Vision measures from the picture it reads, so the minimum is divided by the cut's share). `IndoorAirMapperTests/VisionVentOutlineFinderTests` runs Vision on made-up pictures (landscape, portrait, a camera picture in YUV as ARKit hands it, a rectangle near the cut's edge); the device self test's vent outline check (`DeviceSelfTestVentOutline`) is the check on the iPad.
 
-## The vent bug hunt of build 96 (bughunt-vents.md, on the task 87 branch)
+## The vent bug hunt of build 96 (on the task 87 branch)
 
 - A vent low in a wall whose facing was measured (four corners, or the depth of task 87) is kept on that wall's foot out to the 15 cm at which saving lays it on the wall (review 2), and up to task 65's 25 cm; a center hit keeps task 65's floor register rule (the controller's ruling: review C's real floor register read 9.4 cm up from its center hit, so a center hit can't tell the two apart).
 - The tracker says which candidate a sighting joined, and its picture goes to that candidate; each frame pictures the vent model's boxes first, then the rectangle search's.

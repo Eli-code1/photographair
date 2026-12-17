@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import simd
 
-/// Task 104, the guide's first version (co2-placement-ar-design.md): leads the person from where they stand to the
+/// Task 104, the guide's first version (the guide's design note): leads the person from where they stand to the
 /// CO2 sensor's spot with the room, not with words. Made once the spots are worked out; the AR view feeds it the
 /// camera at most 15 times a second, and the renderer (`CO2GuideRenderer`) and the edge arrow read it. Every rule it
 /// follows is in the package (`MonitorPlacementTarget`, `SensorSpotGuide`, `CO2GuidePhase`, `EdgePointer`,

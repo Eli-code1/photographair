@@ -8,7 +8,7 @@ data and says which term of the lab's ontology each one means. Run it again when
 
 Where the ontology carries its own LabKey annotations (labkeyTable on a class, labkeyField on a
 property, labkeyValue on a vocabulary value), they are used and the entry says so ("matchedBy").
-Everything else follows the table below, taken from ontology-mapping-2026-11-15.md. A column, field
+Everything else follows the table below, taken from the ontology mapping of 2026-11-15. A column, field
 or value mapped to None has no term on purpose (upload bookkeeping, an app detail). A term the table
 names that the ontology no longer has stops the script, so a renamed term can't slip through.
 

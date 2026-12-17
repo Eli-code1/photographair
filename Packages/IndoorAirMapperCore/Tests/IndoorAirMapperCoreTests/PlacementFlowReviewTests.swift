@@ -1,7 +1,7 @@
 import XCTest
 @testable import IndoorAirMapperCore
 
-/// Task 120, the review's fixes (task-120-review.md).
+/// Task 120, the review's fixes.
 final class PlacementFlowReviewTests: XCTestCase {
     private func assertInTheTable(_ texts: [String], file: StaticString = #filePath, line: UInt = #line) {
         let table = Set(AppMessage.allCases.flatMap(\.texts))

@@ -927,7 +927,7 @@ the room is seen at an angle to its model.
 ## Putting the frame back (task 110: on for come backs, within tight limits)
 
 Task 110 builds the first version of the AR review "Finding the room again"
-(`.superpowers/sdd/2026-09-27-indoor-air-mapper/relocation-rethink.md`, option B1, which Eli approved). After
+(the relocation rethink, option B1, which the owner approved). After
 Apple's saved map found the room, the walls and the floor the depth sensor sees are slid onto the saved room
 (`FrameCorrectionEstimator`), so a come back measures and removes what is left of the offset instead of only
 passing or failing it.
@@ -1034,7 +1034,7 @@ correction's own evidence is strong, that risk is small and the price of the gua
 | The frame as it is would pass by the ordinary rule | Not while the session refused a strong correction within the limits (tried again next look; review S3: an estimate over 30 cm never holds anything back), nor, after a strong correction of more than 3 cm was taken back, while the samples since clearly vote for it (review S2: a check that can't tell the two frames apart passes as build 100's did) | Passes as before; the check is logged as measured weakly |
 
 What every check and every scan now records, and the other fixes of the two audits of 2026-11-27
-(`audit-placement-alignment.md`, `audit-placement-flow.md`):
+(the alignment audit and the flow audit):
 
 | What | Where |
 |---|---|
@@ -1049,7 +1049,7 @@ What every check and every scan now records, and the other fixes of the two audi
 
 The estimate, its evidence and the vote run off the main thread (review m5; about 31 ms a look for 1,200 samples in a test build on the Mac, see the task 118 report).
 
-Second review of task 118 (`task-118-review2.md`), with the coordinator's decisions:
+Second review of task 118, with the coordinator's decisions:
 
 | What | Now |
 |---|---|
@@ -1058,7 +1058,7 @@ Second review of task 118 (`task-118-review2.md`), with the coordinator's decisi
 | The vote | A sample votes only when it lies behind its wall in one frame and on it in the other; furniture in front of a wall in both frames (a radiator, shelves) is no vote. Grouped per facing within 15 degrees |
 | The ask | Goes through the steady line (`PositionCheckLine`, task 120). Its direction is worked out again on every look; once the camera looks within 45 degrees of the wall asked for, the line is "Hold the iPad on this wall for a moment". When both axes rest on one wall each, the second wall is asked for after the first, with 6 s of its own. At most once per visit. A room scanned before task 118 marks its one estimate done only after it was used |
 
-Third review of task 118 (`task-118-review3.md`), the coordinator's simpler rule, which replaces the "seen behind its
+Third review of task 118, the coordinator's simpler rule, which replaces the "seen behind its
 place" proof of the first two reviews:
 
 | What | Now |

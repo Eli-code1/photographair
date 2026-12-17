@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// Task 119, from the visuals audit (audit-placement-visuals.md): what the camera draws while the sensor is placed
+/// Task 119, from the visuals audit: what the camera draws while the sensor is placed
 /// eases instead of popping. Fades take 0.3 s (0.2 s with Reduce Motion, a plain fade Apple's guidance allows), a
 /// height or a place glides toward its newest value, and nothing jumps at the 1.6 m line.
 public enum GuideEase {

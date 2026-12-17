@@ -110,7 +110,7 @@ public enum PicturePrecheckRule {
         !book.decisionStands(sha256: sha256) && (book.verdicts[sha256] == nil || book.textBoxCounts[sha256] == nil)
     }
 
-    /// Task 88 (bughunt-scan-ar.md, bug 3): loading the people model while a camera screen runs can stall the camera
+    /// Task 88 (the scan bug hunt, bug 3): loading the people model while a camera screen runs can stall the camera
     /// (the scan's "Processing room scan"), so its load starts only with the camera off.
     public static func startsThePeopleModelLoad(cameraRuns: Bool) -> Bool {
         !cameraRuns

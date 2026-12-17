@@ -480,7 +480,7 @@ What the camera shows while placing:
 
 ### The guide to the spot (task 104, first version)
 
-The design is co2-placement-ar-design.md in the task folder. Leading with the room, not with words:
+The design is the guide's design note. Leading with the room, not with words:
 
 | Moment | In the room | On the screen |
 |---|---|---|
@@ -547,7 +547,7 @@ The review of task 116 changed these:
 The owner tried build 100: "why do the arrows seem to get cut off and stopped??", then "it wasnt an arrow fade it was
 arrows getting cut off", "as if the arrows are animated within a box and that box has a certain width", and "restyle
 the co2 monitor a bit to make it more like the white box from before". An independent audit of what the camera draws
-(audit-placement-visuals.md in the task folder) found the same cause and more.
+(the visuals audit) found the same cause and more.
 
 | What | Build 100 | Task 119 |
 |---|---|---|

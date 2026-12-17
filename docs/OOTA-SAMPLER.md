@@ -15,9 +15,9 @@ show or say it: there the OOTA looks and reads exactly like the Apollo and the A
 
 | Source | Date | Use |
 |---|---|---|
-| Ari's research day poster ("Fourth draft.png", in the lab's Slack) | 2026-10-22 | **The reference**, the newest found. Where the sources differ, the poster wins. |
-| The first-test photo (#air-sampling-general) | 2026-06-30 | An older version: colors, how it stands. Its power cable came out of the right side; the poster has the jack on the front. |
-| The Onshape workspace "OOTA V1.1" | | Seen only by another assistant (codex-oota-sampler-handoff.md), not by us; its documents need a sign-in. The 126 mm rim and the 38 mm front shell edges come from those notes. |
+| the designer's research day poster (kept by the lab) | 2026-10-22 | **The reference**, the newest found. Where the sources differ, the poster wins. |
+| The first-test photo (shared in the lab) | 2026-06-30 | An older version: colors, how it stands. Its power cable came out of the right side; the poster has the jack on the front. |
+| The Onshape workspace "OOTA V1.1" | | Seen only by another assistant (another assistant's notes), not by us; its documents need a sign-in. The 126 mm rim and the 38 mm front shell edges come from those notes. |
 
 Nothing is copied from the poster or the photo into the repository. A "OOTA 2.0" mentioned in Slack was a
 joke about a two-filter Apollo, not a new version.

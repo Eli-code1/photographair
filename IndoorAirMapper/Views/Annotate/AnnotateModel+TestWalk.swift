@@ -2,7 +2,7 @@ import Foundation
 import IndoorAirMapperCore
 import simd
 
-/// Task 131 (B1 of ar-testing-plan.md, section 5): the test walk on the CO2 sensor's camera screen of a dev copy. With
+/// Task 131 (B1 of the AR testing plan, section 5): the test walk on the CO2 sensor's camera screen of a dev copy. With
 /// the switch in Settings > Diagnostics on, the screen shows one small step line, Mark Corner and the two questions
 /// (`TestWalkCard`); the rules are the package's `TestWalk`. When the screen closes, one `test walk:` line goes to the
 /// recorder for the scorer. With the switch off, or in a TestFlight or App Store build, `testWalk` stays nil and

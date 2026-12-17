@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// The review of task 116 (task-116-review.md): the green cut at the 5 cm line on any box size (M1), the big arrow
+/// The review of task 116: the green cut at the 5 cm line on any box size (M1), the big arrow
 /// turning to a side for a target behind (S1), the spot moved to where the sensor fits taking the route with it (S3),
 /// the read outline cutting only the side seen through and only once every point was looked at (S4), a spot behind a
 /// wall not in view (S5), the big arrow's VoiceOver words (S6), the faint strip only in the person's own space (S7),

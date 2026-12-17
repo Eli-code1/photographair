@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// The independent review of task 96 (task-96-review.md), fixed on task 96's branch.
+/// The independent review of task 96, fixed on task 96's branch.
 final class Task96ReviewFixTests: XCTestCase {
     private func inCeiling(x: Float, z: Float = 0, width: Float, height: Float, grille: Double?, sightings: Int) -> HVACCandidate {
         HVACCandidate(

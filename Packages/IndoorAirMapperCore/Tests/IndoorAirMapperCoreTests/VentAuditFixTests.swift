@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// The code audit of build 96 (CODE-AUDIT-2026-11-24.md), the findings about vents, placement and airflow, one
+/// The code audit of build 96, the findings about vents, placement and airflow, one
 /// section each. Made-up rooms only; the owner's rooms never enter the repository.
 final class VentAuditFixTests: XCTestCase {
     private func inCeiling(x: Float, width: Float, height: Float, grille: Double?, sightings: Int) -> HVACCandidate {

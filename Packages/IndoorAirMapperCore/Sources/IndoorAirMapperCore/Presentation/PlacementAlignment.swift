@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-// Task 118, the two audits of placing (audit-placement-alignment.md and audit-placement-flow.md).
+// Task 118, the two audits of placing (the alignment audit and the flow audit).
 
 /// The alignment audit's M4: RoomPlan's room model and the scan's own ARKit frame, where every raycast placement and
 /// every depth sample of the scan lives, were never compared sideways. At the end of a scan the scan's own samples are

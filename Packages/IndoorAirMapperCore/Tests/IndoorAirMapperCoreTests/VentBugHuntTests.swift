@@ -3,7 +3,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// The vent bug hunt of build 96 (bughunt-vents.md), one section per bug. A made-up room 4 by 3 by 2.5 m (walls at
+/// The vent bug hunt of build 96, one section per bug. A made-up room 4 by 3 by 2.5 m (walls at
 /// x = -2 and 2, z = -1.5 and 1.5, the floor at y = 0); the owner's rooms never enter the repository.
 final class VentBugHuntTests: XCTestCase {
     private typealias Support = AnnotationEditorTestSupport

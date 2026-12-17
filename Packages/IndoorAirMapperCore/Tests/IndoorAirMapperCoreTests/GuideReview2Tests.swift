@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// The second review of task 116 (task-116-review2.md): a strip behind a wall isn't in view (S1), a spot with no room
+/// The second review of task 116: a strip behind a wall isn't in view (S1), a spot with no room
 /// for the sensor is given up (S2), the big arrow holds still at the 30 degree edge of "behind" (S3), the ring keeps
 /// clear of the sensor (m1), and the strip's start and a moved spot are decided in the package where tests reach them
 /// (m3). Made-up rooms and tops, none of the owner's.

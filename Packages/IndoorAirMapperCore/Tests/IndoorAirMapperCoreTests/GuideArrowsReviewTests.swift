@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 119's review (task-119-review.md): the sensor at the aim stands on the green's own height whatever the aim's
+/// Task 119's review: the sensor at the aim stands on the green's own height whatever the aim's
 /// reading (M1); the strip's end has a little hysteresis and the recorder doesn't repeat a flip (S3); the faint copy's
 /// own space starts at the person's real place on a looping way (m2); the start glides back too (m1); the big arrow
 /// follows a turn during its hold (m5); VoiceOver hears "Good spot" each time the green is reached again (m6). Made-up

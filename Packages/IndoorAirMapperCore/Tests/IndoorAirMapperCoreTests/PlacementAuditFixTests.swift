@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Fixes from the code audit of build 96 (docs/code-audit-2026-11-24, placement and airflow).
+/// Fixes from the code audit of build 96 (placement and airflow).
 final class PlacementAuditFixTests: XCTestCase {
     private let date = PlacementTestRooms.date
     private let g = PlacementGuidance.generalGuidance

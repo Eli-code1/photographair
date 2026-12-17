@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 104, the guide's first version (co2-placement-ar-design.md): where on a patch the sensor goes, whether its
+/// Task 104, the guide's first version (the guide's design note): where on a patch the sensor goes, whether its
 /// footprint fits, the ring that closes as the person comes near, the phase of the walk, the arrow at the screen's
 /// edge, the chevron strip, and the guide's words. Made-up tops and rooms, none of the owner's.
 final class CO2GuideTests: XCTestCase {

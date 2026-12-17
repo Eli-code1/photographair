@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// Task 119's second review (task-119-review2.md): the last step is drawn over real things only where the person can
+/// Task 119's second review: the last step is drawn over real things only where the person can
 /// see it (M1); a book on the green keeps its own height (S1); the faint copy's end goes back at once (S2); a hiding
 /// strip fades from the strength last shown (S4); the big arrow keeps one kind for words and direction during its hold
 /// and goes at once when its target comes into view (m1). Made-up places, none of the owner's.

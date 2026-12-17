@@ -169,7 +169,7 @@ public struct MonitorSpotLiveTops: Equatable, Sendable {
     }
 
     /// A live surface counts for a top when it lies this far above or below the box top at most. The review of
-    /// 2026-11-25 (relocation-rethink.md, option F) asked for about 20 cm; the owner's counter was 9 cm off. A guess
+    /// 2026-11-25 (the relocation rethink, option F) asked for about 20 cm; the owner's counter was 9 cm off. A guess
     /// about RoomPlan's boxes, not tuned to a room.
     public static let searchMeters: Float = 0.2
     /// A level surface: its normal is this close to straight up.

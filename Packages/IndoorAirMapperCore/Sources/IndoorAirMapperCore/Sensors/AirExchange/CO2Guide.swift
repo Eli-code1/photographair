@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// Task 104, the guide's first version (co2-placement-ar-design.md in the task folder): every number of the guide in
+/// Task 104, the guide's first version (the guide's design note): every number of the guide in
 /// one table, each marked with how sure it is. Facts about people, furniture and the Aranet4, not tuned to any room.
 public enum CO2GuideConstants {
     /// The close phase starts this near the spot, seen from above (medium: arm's length plus a step, where the table
@@ -47,8 +47,8 @@ public enum CO2GuideConstants {
     public static let topClearancePoints: Float = 110
     /// A spot within this angle of straight behind puts the arrow at the bottom middle, pointing down and around.
     public static let behindHalfAngleRadians: Float = .pi / 6
-    /// Eli's open question 1 (co2-placement-ar-design.md, "Two questions for Eli"). Until he answers, Another Spot
-    /// goes to the next best spot. His answer is this one line.
+    /// The owner's open question 1 (the guide's design note, "Two questions for the owner"). Until the owner answers, Another Spot
+    /// goes to the next best spot. The answer is this one line.
     public static let anotherSpotOrder: AnotherSpotOrder = .nextBest
     /// Eli's open question 2: a soft sound on entering the green and on Place Here. Not in the first version.
     public static let playsSounds = false

@@ -2,7 +2,7 @@ import XCTest
 import simd
 @testable import IndoorAirMapperCore
 
-/// The third review of task 87 (task-87-review-3.md), fixed on task 96's branch.
+/// The third review of task 87, fixed on task 96's branch.
 final class Task87ReviewThreeTests: XCTestCase {
     private func inCeiling(x: Float, z: Float = 0, width: Float, height: Float, grille: Double?, sightings: Int) -> HVACCandidate {
         HVACCandidate(
