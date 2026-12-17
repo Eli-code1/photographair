@@ -141,10 +141,19 @@ public enum CO2ReadingsFile {
         // Seven columns: a line of build 72, before guided sessions.
         let session = fields.count == 8 ? CO2ReadingSession(text: fields[7]) : .beforeGuidedSessions
         return CO2Reading(
-            time: time, co2PPM: fields[1].isEmpty ? nil : Int(fields[1]), temperatureCelsius: CSVFields.double(fields[2]),
+            time: time, co2PPM: co2(fields[1]), temperatureCelsius: CSVFields.double(fields[2]),
             humidityPercent: CSVFields.double(fields[3]), pressureHPa: CSVFields.double(fields[4]), sensorID: fields[5], source: source,
             session: session
         )
+    }
+
+    /// What the Aranet4 can report: 15 bits (`AranetValue.co2`).
+    static let reportableCO2PPM = 0...0x7FFF
+
+    /// A damaged file can hold any whole number; one the sensor can't report reads as none, since the chart and the
+    /// breath check would overflow on it.
+    static func co2(_ text: String) -> Int? {
+        Int(text).flatMap { reportableCO2PPM.contains($0) ? $0 : nil }
     }
 
     /// Task 89: a file of build 72 in the columns of today, its readings marked "before guided
