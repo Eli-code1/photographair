@@ -273,7 +273,6 @@ public enum HVACCandidateText {
     public static let confirmSheetTitle = "Is This a Vent?"
     public static let noPicture = "No picture"
     public static let showInRoom = "Show in Room"
-    public static let unsteadyNote = "Position was unsteady"
     public static let roomViewTitle = "Vents in the Room"
     public static let noRoomModel = "This room has no saved room model, so the vents can't be shown in 3D."
 

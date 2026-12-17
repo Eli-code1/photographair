@@ -54,10 +54,6 @@ public enum SettingsText {
         return "Build \(build)"
     }
 
-    /// The title of one build's section: "Build 66, Title".
-    public static func releaseNotesEntryTitle(build: Int, title: String) -> String {
-        "Build \(build), \(title)"
-    }
     /// Task b102: the row in About with the name and version of the lab's vocabulary the app's words follow.
     public static let vocabularyRow = "Vocabulary"
     /// L4: the switches that left Settings, in Diagnostics.

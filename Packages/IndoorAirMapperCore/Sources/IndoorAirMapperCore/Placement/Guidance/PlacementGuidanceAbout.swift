@@ -9,9 +9,6 @@ public struct PlacementGuidanceAboutEntry: Equatable, Sendable, Identifiable {
 }
 
 extension PlacementGuidance {
-    /// "generalGuidance, version 1".
-    public var nameAndVersion: String { "\(name), version \(version)" }
-
     /// Principle 11 (version 4) in short form, from the table's numbers.
     public var facingAboutText: String {
         func m(_ value: Double) -> String { "\(PlacementGuidanceText.meters(value)) m" }

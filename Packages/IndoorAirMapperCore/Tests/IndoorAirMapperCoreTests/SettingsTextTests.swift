@@ -54,7 +54,6 @@ final class SettingsTextTests: XCTestCase {
         XCTAssertEqual(SettingsText.releaseNotesValue(newestBuild: notes.newest?.build), "Build 9")
         XCTAssertEqual(SettingsText.releaseNotesValue(newestBuild: nil), "")
         XCTAssertEqual(notes.newest?.longDate, "9 October 2026")
-        XCTAssertEqual(SettingsText.releaseNotesEntryTitle(build: 9, title: "B"), "Build 9, B")
         XCTAssertEqual(SettingsText.releaseNotesBuildLabel(build: 9), "Build 9")
     }
 

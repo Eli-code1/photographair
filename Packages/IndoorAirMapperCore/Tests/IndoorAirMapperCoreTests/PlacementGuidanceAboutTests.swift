@@ -14,11 +14,8 @@ final class PlacementGuidanceAboutTests: XCTestCase {
 
     func testNameAndVersionComeFromTheTable() {
         // Version 6 since task 49.
-        XCTAssertEqual(g.nameAndVersion, "generalGuidance, version 6")
-        var changed = g
-        changed.name = "other"
-        changed.version = 7
-        XCTAssertEqual(changed.nameAndVersion, "other, version 7")
+        XCTAssertEqual(g.name, "generalGuidance")
+        XCTAssertEqual(g.version, 6)
     }
 
     func testTheNumbersComeFromTheTable() throws {

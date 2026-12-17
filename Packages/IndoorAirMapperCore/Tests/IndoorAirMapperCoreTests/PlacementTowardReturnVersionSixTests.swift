@@ -164,7 +164,8 @@ final class PlacementTowardReturnVersionSixTests: XCTestCase {
     }
 
     func testAboutThisGuidanceShowsVersionSixAndTheNewReason() throws {
-        XCTAssertEqual(g.nameAndVersion, "generalGuidance, version 6")
+        XCTAssertEqual(g.name, "generalGuidance")
+        XCTAssertEqual(g.version, 6)
         let entry = try XCTUnwrap(g.about.first { $0.principle == .towardReturn })
         XCTAssertTrue(entry.text.contains("where the air leaves the room"), entry.text)
         XCTAssertFalse(entry.text.contains("\u{2014}"))

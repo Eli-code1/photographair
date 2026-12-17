@@ -252,7 +252,6 @@ final class HVACCandidateListBuilderTests: XCTestCase {
     func testThumbnailTexts() {
         XCTAssertEqual(HVACCandidateText.noPicture, "No picture")
         XCTAssertEqual(HVACCandidateText.showInRoom, "Show in Room")
-        XCTAssertEqual(HVACCandidateText.unsteadyNote, "Position was unsteady")
         XCTAssertEqual(HVACCandidateText.candidateTitle(3), "Vent 3")
     }
 
