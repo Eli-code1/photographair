@@ -6,23 +6,20 @@ public enum ReviewAirflowText {
     public static let heading = "Estimated Air Movement"
     /// Design D (review D, J31, J32): no alert before the airflow; the legend over the room says in
     /// one line that it is an estimate, and the fold keeps the rest.
-    public static let legend = "Estimated air movement."
+    public static let legend = "Airflow sketch if the vents are running."
     /// J4, J33: the one switch, in the Airflow tab only.
     public static let showSwitch = "Show airflow"
     public static let failureNote = "Estimated Air Movement couldn't be shown for this room; the rest of Review in 3D still works."
     public static let noVentsNote = "Add a supply, return, or exhaust vent to see Estimated Air Movement."
 
-    /// Task 74: the three things the picture draws. A supply's air as a long jet that follows the surfaces it
-    /// meets and fades with distance, a return's or exhaust's short draw in a dotted ring, and the room air
-    /// called mixed where no jet passes.
-    public static let airStreamLegend = "Air from a supply: strong near the vent, fading as it goes. The app doesn't know how far it carries."
-    public static let returnDrawLegend = "Dotted ring: a return or exhaust draws air only from about this close."
-    public static let roomAirMixedLegend = "Room air: mixed. Where no line passes, the app doesn't know which way the air goes."
-    /// Task 50, point 7: the short words on the picture, the size of a vent's label. The full line is in the legend.
-    public static let roomAirMixedPictureLabel = "Room air: mixed"
+    /// The folded legend also states the operating assumption.
+    public static let airStreamLegend = "Air from a supply could follow these lines. The fading shows distance. The scan can't tell how far air travels."
+    public static let returnDrawLegend = "A dotted ring marks a return or exhaust. Its size comes from the grille."
+    public static let roomAirMixedLegend = "Mixing unknown. A scan can't tell how well the room air mixes."
+    public static let roomAirMixedPictureLabel = "Mixing unknown"
 
     /// Beside the light dotted floor marks, and a reminder that the picture is incomplete.
-    public static let notEstimatedLegend = "Not estimated here. Air may be still or mixed."
+    public static let notEstimatedLegend = "Air direction unknown here."
     public static let noLineLegend = "No line doesn't mean still air."
     /// The owner's own words (2026-10-15), under the Show airflow switch and at the end of the legend.
     public static let estimateNotice = "Airflow is an estimation. PhotographAir does not capture enough datapoints for true CFD. Take the output under advisement."

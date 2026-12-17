@@ -59,7 +59,7 @@ roomMapper/
 | `ProjectExporting` (protocol), `ExportService` | Package, `Export/` | Builds a validated ZIP export of a whole project. |
 | `AnnotationEditor` | Package, `Presentation/` | The single place where samplers, HVAC features, measurements, reference points, and photos are added, edited, or deleted. Every screen that changes annotations goes through it, so there is exactly one code path that can corrupt or lose annotation data, and it is the one that is most thoroughly tested. |
 | `HVACCandidateTracker`, `HVACCandidateScorer`, `GrilleTextureAnalyzer` | Package, `HVACDetection/` | Turn a stream of rectangle observations from the camera into stable, scored HVAC candidates, without ever touching a camera or a frame themselves. |
-| `AirflowEstimating` (protocol) | Package, `Airflow/` | Turns room geometry and HVAC positions into a qualitative arrow-and-streamline picture. Produces no numbers that look like a measurement. |
+| `AirflowEstimating` (protocol) | Package, `Airflow/` | Draws possible vent paths. More detail uses visible supply segments in 3D. The legacy mixing label position is for layout only. |
 | `ARSessionManager` | App, `AR/` | Owns the single shared `ARSession` (see below). |
 | `HVACDetecting` (protocol), `HVACDetectionPipeline` | App, `HVACDetection/` | Runs Vision's rectangle search, and the trained vent detector when its switch is on, on one camera frame at a time, gives each candidate's picture Vision's labels, and hands candidates to the package's tracker. |
 

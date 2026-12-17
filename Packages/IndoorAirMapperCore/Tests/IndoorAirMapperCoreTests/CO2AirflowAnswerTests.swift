@@ -34,6 +34,21 @@ final class CO2AirflowAnswerTests: XCTestCase {
         return session
     }
 
+    func testQualityRanksFallsIndependentlyOfRiseConsent() throws {
+        let older = reading(hoursIn: 0, answer: estimate([0.75]))
+        var newer = reading(hoursIn: 2, answer: estimate([0.5]))
+        newer.air?.exchange?.quality = .rough
+        let air = try XCTUnwrap(newer.air)
+        XCTAssertNil(air.roughAnswerButton)
+        XCTAssertNil(air.roughAnswerOffered)
+        XCTAssertEqual(CO2AirRules.newestAnswer(in: [newer, older])?.id, older.id)
+        XCTAssertEqual(CO2AirRules.newestAnswer(in: [newer])?.id, newer.id)
+        newer.air?.exchange?.method = .unknown
+        XCTAssertNil(CO2AirRules.newestAnswer(in: [newer]))
+        newer.air?.exchange?.method = .wholeReadingWithPeople
+        XCTAssertNil(CO2AirRules.newestAnswer(in: [newer]))
+    }
+
     func testNoReadingsGiveNoAnswer() {
         XCTAssertNil(CO2AirRules.newestAnswer(in: []))
     }

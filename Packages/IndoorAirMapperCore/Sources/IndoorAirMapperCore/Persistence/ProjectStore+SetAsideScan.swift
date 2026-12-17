@@ -8,6 +8,11 @@ extension ProjectStore {
         room.appendingPathComponent(SetAsideScanFiles.folder, isDirectory: true)
     }
 
+    /// The line review of 2026-12-16: written in the folder once a put back has cleared what the failed capture wrote,
+    /// before it moves anything back. A put back done again after one that stopped half way (the app ended, a rename
+    /// failed) finds it and keeps what was already moved back, instead of taking it for the failed capture's files.
+    private static let putBackStarted = "put-back-started"
+
     /// The room model, the scan's files and the candidate pictures folder, by their names in the room folder.
     private func scanItems(_ projectID: UUID, _ roomID: UUID) -> [URL] {
         [disk.geometryFile(projectID, roomID)]
@@ -90,7 +95,7 @@ extension ProjectStore {
     private func holdsScanFiles(_ folder: URL) -> Bool {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return names.contains { name in
-            guard name != SetAsideScanFiles.record else { return false }
+            guard name != SetAsideScanFiles.record, name != Self.putBackStarted else { return false }
             guard name == StoreFileNaming.photosFolder else { return true }
             // The photos folder counts only while photos are in it.
             let photos = (try? FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent(name).path)) ?? []
@@ -111,8 +116,9 @@ extension ProjectStore {
         guard isItem(folder) else { return }
         // Review finding 1: only while the folder still holds the scan are the room's scan files cleared (what a
         // capture that saved nothing wrote). A put back that is done again after its moves finds nothing here, and
-        // the scan it restored stays.
-        if holdsScanFiles(folder) {
+        // the scan it restored stays; one done again after it stopped half way finds `putBackStarted`.
+        let started = folder.appendingPathComponent(Self.putBackStarted)
+        if holdsScanFiles(folder), !disk.isRegularFile(started) {
             for item in scanItems(projectID, roomID) where isItem(item) {
                 do {
                     try FileManager.default.removeItem(at: item)
@@ -120,6 +126,7 @@ extension ProjectStore {
                     throw PersistenceError.writeFailed(file: item.lastPathComponent, reason: "the file could not be deleted")
                 }
             }
+            try files.writeAtomically(data: Data(), to: started)
         }
         for item in scanItems(projectID, roomID) {
             let aside = folder.appendingPathComponent(item.lastPathComponent)

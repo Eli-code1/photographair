@@ -62,7 +62,7 @@ final class NotEstimatedAndOutlineTests: XCTestCase {
 
     func testGridArrowsLieInsideAnLShapedRoom() throws {
         let vents = [
-            try AirflowTestRooms.vent(.supply, at: SIMD3(-3.9, 2.5, 2), pattern: .linear, direction: SIMD3(1, 0, 0), surfaceNormal: SIMD3(1, 0, 0)),
+            try AirflowTestRooms.vent(.supply, at: SIMD3(-3.9, 1.5, 2), pattern: .linear, direction: SIMD3(1, 0, 0), surfaceNormal: SIMD3(1, 0, 0)),
             try AirflowTestRooms.vent(.returnAir, at: SIMD3(3.9, 1.5, -1.5), surfaceNormal: SIMD3(-1, 0, 0)),
         ]
         let arrows = try XCTUnwrap(try moreEstimate(try lShapedRoom(), vents).gridArrows)
@@ -77,7 +77,7 @@ final class NotEstimatedAndOutlineTests: XCTestCase {
     func testGridArrowsLieInsideARoomTurnedByThirtyDegrees() throws {
         let (geometry, turn) = try turnedRoom()
         let vents = [
-            try AirflowTestRooms.vent(.supply, at: turn.act(SIMD3(-3.9, 2.5, 0)), pattern: .linear, direction: turn.act(SIMD3(1, 0, 0)), surfaceNormal: turn.act(SIMD3(1, 0, 0))),
+            try AirflowTestRooms.vent(.supply, at: turn.act(SIMD3(-3.9, 1.5, 0)), pattern: .linear, direction: turn.act(SIMD3(1, 0, 0)), surfaceNormal: turn.act(SIMD3(1, 0, 0))),
             try AirflowTestRooms.vent(.returnAir, at: turn.act(SIMD3(3.9, 1.5, 1)), surfaceNormal: turn.act(SIMD3(-1, 0, 0))),
         ]
         let arrows = try XCTUnwrap(try moreEstimate(geometry, vents).gridArrows)
@@ -122,7 +122,7 @@ final class NotEstimatedAndOutlineTests: XCTestCase {
     }
 
     func testLegendSaysWhatNoLineMeans() {
-        XCTAssertEqual(ReviewAirflowText.notEstimatedLegend, "Not estimated here. Air may be still or mixed.")
+        XCTAssertEqual(ReviewAirflowText.notEstimatedLegend, "Air direction unknown here.")
         XCTAssertEqual(ReviewAirflowText.noLineLegend, "No line doesn't mean still air.")
     }
 }

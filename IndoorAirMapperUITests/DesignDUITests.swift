@@ -204,7 +204,7 @@ final class DesignDUITests: XCTestCase {
         let legend = element("review.airflowLegend", in: app)
         XCTAssertTrue(legend.waitUntilExists(timeout: 15))
         XCTAssertFalse(app.alerts.firstMatch.exists, "no alert first")
-        XCTAssertTrue(legend.label.hasPrefix("Estimated air movement."), legend.label)
+        XCTAssertTrue(legend.label.hasPrefix("Airflow sketch if the vents are running."), legend.label)
         XCTAssertFalse(app.switches["Show streamlines"].exists, "one switch in the panel")
         save("d-airflow-panel", app)
     }

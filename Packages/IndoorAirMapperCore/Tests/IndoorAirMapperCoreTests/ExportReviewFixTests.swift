@@ -40,6 +40,13 @@ final class ExportReviewFixTests: ExportServiceTestCase {
         }
     }
 
+    /// The line review of 2026-12-16: a damaged annotations.json with a score past any whole number stopped the export
+    /// (the score was turned into a whole number without a bound). A score past the scale reads as its top or bottom.
+    func testADamagedScoreStillExportsALevel() async throws {
+        let hvac = try await exportedHVAC(scores: [1e300, -1e300, 101])
+        XCTAssertEqual(hvac.map { $0["detectionConfidence"] as? String }, ["high", "low", "high"])
+    }
+
     func testManualHVACWithAStrayScoreStillExportsNull() async throws {
         let store = makeStore()
         let (project, room) = try await makeProjectAndRoom(store)

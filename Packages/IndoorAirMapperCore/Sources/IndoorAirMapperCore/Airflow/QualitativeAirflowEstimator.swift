@@ -121,7 +121,11 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
     public func estimate(_ input: AirflowInput) throws -> AirflowEstimate {
         // Vents just outside the simplified room model are taken onto its surfaces, for the estimate only. Since
         // task b85 they are moved in when saved, so this is a safety net the app records when it acts.
-        let input = AirflowVentPlacement.placed(input).input
+        // An explicit off answer can survive in older data. Other vents are hypothetical.
+        var scenario = input
+        scenario.hvac.removeAll { $0.airAnswer == .systemOff }
+        let input = AirflowVentPlacement.placed(scenario).input
+        let field = field(for: input)
         let arrows = input.hvac.flatMap(AirflowVents.arrows)
         // Task 68: the jet lines are traced even when they are not drawn, because where a supply's air is decides
         // which places walls hide from it.
@@ -129,13 +133,13 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
         let pathways = input.includeStreamlines ? fans : StreamlineGenerator.Pathways()
         let streamlines = pathways.drawn
         let gridArrows = input.settings.detail == .more
-            ? AirflowDirectionGrid.arrows(field: field(for: input)).map { AirflowRoomAirMixed.nearFans($0, streamlines: streamlines) }
+            ? AirflowDirectionGrid.arrows(space: field.space, streamlines: streamlines)
             : nil
         let ventNotes = AirflowVentPlacement.notes(input: input, traced: pathways.traced)
         let sources = input.hvac.filter { $0.type == .supply }.map { vent in
             AirflowNotEstimated.SupplyAir(grille: vent.transform.position, alongFan: AirflowNotEstimated.airPlaces(of: fans.traced.filter { $0.sourceHVACID == vent.id }))
         }
-        var places = AirflowNotEstimated.places(field: field(for: input), sources: sources)
+        var places = AirflowNotEstimated.places(field: field, sources: sources)
         // Task 68: a room that is mostly not estimated says so in one line instead of a field of marks.
         let isMostlyNotEstimated = places?.isMostlyNotEstimated == true
         if isMostlyNotEstimated { places?.marks = [] }
@@ -145,15 +149,15 @@ public struct QualitativeAirflowEstimator: AirflowEstimating {
             arrows: arrows, streamlines: streamlines, gridArrows: gridArrows, ventNotes: ventNotes, notEstimatedMarks: places?.marks, lessSurePoints: places?.lessSure,
             roomNotEstimated: isMostlyNotEstimated ? true : nil,
             drawRings: rings.isEmpty ? nil : rings,
-            roomAirMixedLabelPosition: input.hvac.isEmpty ? nil : field(for: input).space.flatMap {
+            roomAirMixedLabelPosition: input.hvac.isEmpty ? nil : field.space.flatMap {
                 AirflowRoomAirMixed.labelPosition(in: $0, streamlines: streamlines, rings: rings)
             },
             generatedAt: Date()
         )
     }
 
-    /// Unit direction of the estimated air movement at `point`, or nil outside the room, inside an obstacle,
-    /// or where the influences cancel.
+    /// Raw heuristic for inspecting vent influences. It can point forward throughout a
+    /// recirculating room, so it is never the source of a direction arrow.
     public func fieldDirection(at point: SIMD3<Float>, input: AirflowInput) -> SIMD3<Float>? {
         field(for: input).direction(at: point)
     }

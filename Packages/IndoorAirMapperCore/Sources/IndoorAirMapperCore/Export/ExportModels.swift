@@ -161,10 +161,12 @@ public struct ExportHVAC: Codable, Equatable, Sendable {
         plateTiltDegrees = hvac.plateTiltDegrees
     }
 
-    /// A manual vent was not scored, so a stray score on it is ignored rather than exported.
+    /// A manual vent was not scored, so a stray score on it is ignored rather than exported. The line review of
+    /// 2026-12-16: a score past the 0 to 100 scale (a damaged file) counts as the scale's end, so the whole number made
+    /// of it can't overflow.
     private static func confidence(for hvac: HVACAnnotation) -> HVACConfidenceLevel? {
         guard hvac.detectionMethod == .visionAutomatic, let score = hvac.detectionScore, score.isFinite else { return nil }
-        return HVACConfidenceLevel(score: Int(score.rounded(.down)))
+        return HVACConfidenceLevel(score: Int(min(max(score, 0), 100).rounded(.down)))
     }
 
     private enum CodingKeys: String, CodingKey {

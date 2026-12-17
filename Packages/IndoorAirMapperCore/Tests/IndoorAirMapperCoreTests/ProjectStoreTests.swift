@@ -240,6 +240,26 @@ final class ProjectStoreTests: ProjectStoreTestCase {
         XCTAssertEqual(next, "photos/003.heic")
     }
 
+    /// The line review of 2026-12-16: a damaged manifest or annotations.json with a photo number at the largest whole
+    /// number stopped the app at the next picture (the number plus one overflowed). A number past a billion is damage.
+    func testADamagedPhotoNumberDoesNotStopThePictureSave() async throws {
+        let store = makeStore()
+        let (project, room) = try await makeProjectAndRoom(store)
+        var annotations = RoomAnnotations(roomID: room.id)
+        annotations.photos = [PhotoAnnotation(roomID: room.id, relativePath: "photos/9223372036854775807.heic", category: .other,
+                                              capturedAt: PersistenceFixtures.start)]
+        try await store.saveAnnotations(annotations, projectID: project.id)
+        let first = try await makeStore().savePhoto(Data([1]), fileExtension: "heic", projectID: project.id, roomID: room.id)
+        XCTAssertEqual(first, "photos/001.heic")
+
+        let manifestURL = projectFolder(project.id).appendingPathComponent("manifest.json")
+        var manifest = try JSONCoding.decoder().decode(ProjectManifest.self, from: Data(contentsOf: manifestURL))
+        manifest.rooms[0].lastPhotoNumber = Int.max
+        try JSONCoding.encoder().encode(manifest).write(to: manifestURL)
+        let second = try await makeStore().savePhoto(Data([2]), fileExtension: "heic", projectID: project.id, roomID: room.id)
+        XCTAssertEqual(second, "photos/002.heic")
+    }
+
     func testImportArtifactCopiesFileAndReplacesOlderOne() async throws {
         let store = makeStore()
         let (project, room) = try await makeProjectAndRoom(store)

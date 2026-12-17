@@ -16,10 +16,10 @@ final class AirflowFanFileTests: XCTestCase {
     """#
 
     func testTheNewEstimateNamesItsMethodAndNeverClaimsAMeasurement() throws {
-        XCTAssertEqual(AirflowProvenance().method, "qualitativeJetAndDraw")
+        XCTAssertEqual(AirflowProvenance().method, "qualitativeLocalJetAndDraw")
         XCTAssertEqual(AirflowProvenance.fanAndDrawMethod, "qualitativeFanAndDraw", "the method of task 50 to 73, still read")
         let estimate = try QualitativeAirflowEstimator().estimate(AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: try AirflowTestRooms.leftSupplyRightReturn(), includeStreamlines: true))
-        XCTAssertEqual(estimate.provenance.method, "qualitativeJetAndDraw")
+        XCTAssertEqual(estimate.provenance.method, "qualitativeLocalJetAndDraw")
         XCTAssertTrue(estimate.provenance.estimated)
         XCTAssertFalse(estimate.provenance.measured)
         XCTAssertTrue(estimate.isJetAndDraw)
@@ -119,7 +119,9 @@ final class AirflowFanFileTests: XCTestCase {
         XCTAssertTrue(readme.contains("qualitativeJetAndDraw"))
         XCTAssertTrue(readme.contains("fades with distance"))
         XCTAssertTrue(readme.contains("one grille width"))
-        XCTAssertTrue(readme.contains("mixed"))
+        XCTAssertTrue(readme.contains("Mixing unknown"))
+        XCTAssertTrue(readme.contains("qualitativeLocalJetAndDraw"))
+        XCTAssertFalse(readme.contains("room air is called mixed"))
         XCTAssertTrue(readme.contains("throwLengthMeters"))
         XCTAssertTrue(readme.contains("metAnotherJet"))
         XCTAssertTrue(readme.contains("qualitativeFanAndDraw"), "the files of task 50 to 73 are still explained")

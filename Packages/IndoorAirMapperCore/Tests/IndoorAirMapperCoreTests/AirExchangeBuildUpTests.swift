@@ -214,10 +214,10 @@ final class AirExchangeBuildUpTests: XCTestCase {
         XCTAssertEqual(result.method, .riseAfterPeopleCame)
         // Task b97: "About" with the unit, and said to be rough where no header says so (the past list, Review in 3D).
         let headline = try XCTUnwrap(AirExchangeText.headline(result))
-        XCTAssertTrue(headline.hasPrefix("About "), headline)
-        XCTAssertTrue(headline.hasSuffix(" air changes an hour (a rough answer)"), headline)
+        XCTAssertTrue(headline.hasPrefix("CO2 dilution · About "), headline)
+        XCTAssertTrue(headline.hasSuffix(" per hour"), headline)
         XCTAssertEqual(AirExchangeText.answerLines(result, readings: []).first,
-                       "From CO2 rising after people came in, so it could be off by half. CO2 falling in an empty room gives a firm answer.")
+                       "From CO2 rising after people came in, so it could be off by half. The outdoor share is unknown.")
         XCTAssertNil(AirExchangeText.incomingLine(result))
         XCTAssertEqual(AppMessage.roomCO2RiseAnswer.kind, .shouldKnow)
         XCTAssertEqual(AppMessage.roomCO2RiseAnswer.texts, [AirExchangeText.riseAnswerLine])

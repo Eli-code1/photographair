@@ -455,11 +455,11 @@ struct CO2AirSection: View {
                     .plainLine()
             }
         } else if let air = session.air, case .newAnswer(let exchange) = AirExchangeText.choice(for: air), let value = AirExchangeText.answerValue(exchange) {
-            // Task b85j: the free-background answer is the one shown; CAiMIRA's number stays in the file and Diagnostics.
-            // Task b97: a used rough answer shows as rough, with its way back.
-            switch AirExchangeText.answerKind(exchange) {
-            case .firm: firmAnswer(exchange, air: air, value: value)
-            case .rough: roughAnswer(value: value, reason: AirExchangeText.firmReasonLine(for: air), isTheAnswer: true, button: air.roughAnswerButton)
+            // The opt-in controls belong only to an occupied rise. A rough fall still has its own background.
+            if exchange.method == .riseAfterPeopleCame {
+                roughAnswer(value: value, reason: AirExchangeText.firmReasonLine(for: air), isTheAnswer: true, button: air.roughAnswerButton)
+            } else {
+                fallAnswer(exchange, air: air)
             }
         } else if let air = session.air, case .roughOffered(let rise, let reason) = AirExchangeText.choice(for: air), let value = AirExchangeText.answerValue(rise) {
             // Task b97: no fall gave a number, the rise did: offered, never used by itself.
@@ -510,14 +510,11 @@ struct CO2AirSection: View {
         }
     }
 
-    /// Task b97 (the owner's choices of 2026-11-08): the firm answer, from a fall, under its header. Build 105 (the
-    /// owner's choice B): the values it works out are white label and value rows (Air exchange, Air coming in), and
-    /// every sentence about it is one grey paragraph under them, so no gaps between loose lines.
-    @ViewBuilder private func firmAnswer(_ exchange: AirExchangeResult, air: CO2SessionAir, value: String) -> some View {
+    @ViewBuilder private func fallAnswer(_ exchange: AirExchangeResult, air: CO2SessionAir) -> some View {
         Section {
             answerRows(exchange, firstIdentifier: "co2.air.result.0")
         } header: {
-            Text(AirExchangeText.firmHeader)
+            Text(AirExchangeText.answerKind(exchange) == .firm ? AirExchangeText.firmHeader : AirExchangeText.roughHeader)
                 .accessibilityIdentifier("co2.air.answerHeader")
         } footer: {
             Text(answerFooter(exchange, air: air))

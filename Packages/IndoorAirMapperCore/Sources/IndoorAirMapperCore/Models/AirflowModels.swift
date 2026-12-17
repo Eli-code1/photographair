@@ -1,7 +1,7 @@
 import Foundation
 
 /// How much of the Estimated Air Movement the review draws. Less is one pathway per supply throw,
-/// Normal a bundle per supply, More adds a room-wide layer of direction arrows where the jets pass.
+/// Normal a bundle per supply, More adds local direction arrows beside the drawn jets.
 /// It changes only how much is drawn, never what the estimate claims.
 public enum AirflowDetail: String, Codable, Sendable, CaseIterable {
     case less, normal, more
@@ -46,15 +46,17 @@ public struct AirflowProvenance: Codable, Equatable, Sendable {
     public var estimated: Bool
     public var measured: Bool
 
-    /// Task 74: a long jet per supply that follows the surfaces it meets and fades with distance, a short draw per
-    /// return or exhaust, the rest of the room mixed.
+    /// The layout and schema are unchanged. The method distinguishes local tangents from
+    /// old grid directions, including in a project containing both kinds of saved rooms.
+    public static let localJetAndDrawMethod = "qualitativeLocalJetAndDraw"
+    /// Task 74 used plan distance to filter a room-wide influence field.
     public static let jetAndDrawMethod = "qualitativeJetAndDraw"
     /// Estimates of task 50 to 73: a fan of short lines per supply, 1 to 4 m. Still read.
     public static let fanAndDrawMethod = "qualitativeFanAndDraw"
     /// Estimates before task 50: a source and sink field with pathways led on to a return. Still read.
     public static let potentialFieldMethod = "qualitativePotentialField"
 
-    public init(method: String = AirflowProvenance.jetAndDrawMethod, estimated: Bool = true, measured: Bool = false) {
+    public init(method: String = AirflowProvenance.localJetAndDrawMethod, estimated: Bool = true, measured: Bool = false) {
         self.method = method
         self.estimated = estimated
         self.measured = measured
@@ -84,7 +86,7 @@ public struct AirflowArrow: Codable, Hashable, Sendable {
     }
 }
 
-/// One arrow of the room-wide direction layer: where it starts and the unit direction of the estimated
+/// One arrow of the local direction layer: where it starts and the unit direction of the estimated
 /// movement there. Every arrow has the same length, so none of them says anything about speed.
 public struct AirflowGridArrow: Codable, Hashable, Sendable {
     public var origin: CodableVector3
@@ -160,8 +162,8 @@ public struct AirflowStreamline: Codable, Hashable, Sendable {
     }
 }
 
-/// Task 50: the dotted ring around a return or exhaust. It draws air only from about one grille width, so its
-/// arrows start on this ring and nothing of it is drawn beyond. A length in meters, never a flow.
+/// The ring around a return or exhaust is a drawing guide scaled to its grille.
+/// It gives neither the flow nor the physical extent of the draw.
 public struct AirflowDrawRing: Codable, Hashable, Sendable {
     public var hvacID: UUID
     /// The grille's center.
@@ -184,7 +186,7 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     public var provenance: AirflowProvenance
     public var arrows: [AirflowArrow]
     public var streamlines: [AirflowStreamline]
-    /// The room-wide direction layer, present only at More detail. Optional in airflow.json.
+    /// Local supply arrows, present only at More detail. Optional in airflow.json.
     public var gridArrows: [AirflowGridArrow]?
     /// Plain reasons for vents the picture treats specially, so a room with vents and no pathways always says
     /// why. Optional in airflow.json.
@@ -202,7 +204,7 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
     public var roomNotEstimated: Bool?
     /// Task 50: one ring per return or exhaust. Optional in airflow.json: older files have none.
     public var drawRings: [AirflowDrawRing]?
-    /// Task 50: where the picture says once "Room air: mixed", near the middle of the free floor. Optional in
+    /// Layout anchor for "Mixing unknown". The legacy key describes no physical state. Optional in
     /// airflow.json: older files have none.
     public var roomAirMixedLabelPosition: CodableVector3?
     public var generatedAt: Date
@@ -267,7 +269,9 @@ public struct AirflowEstimate: Codable, Equatable, Sendable {
 
 extension AirflowEstimate {
     /// True for an estimate of task 74 and later: long jets that fade with distance.
-    public var isJetAndDraw: Bool { provenance.method == AirflowProvenance.jetAndDrawMethod }
+    public var isJetAndDraw: Bool {
+        provenance.method == AirflowProvenance.localJetAndDrawMethod || provenance.method == AirflowProvenance.jetAndDrawMethod
+    }
     /// True for an estimate of task 50 to 73: short fans that fade out.
     public var isFanAndDraw: Bool { provenance.method == AirflowProvenance.fanAndDrawMethod }
     /// True when the lines are drawn fading (the fan and the jet pictures). An estimate before task 50 keeps its

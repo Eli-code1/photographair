@@ -10,11 +10,11 @@ final class AirflowRoomAirMixedTests: XCTestCase {
     }
 
     func testTheLineReadsPlainlyAndIsInformation() {
-        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app doesn't know which way the air goes.")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Mixing unknown. A scan can't tell how well the room air mixes.")
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.kind, .information)
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.place, .review)
         // Task 50, point 7: the full sentence in the legend, the short words on the picture. Both are information.
-        XCTAssertEqual(ReviewAirflowText.roomAirMixedPictureLabel, "Room air: mixed")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedPictureLabel, "Mixing unknown")
         // Task 55 (review B, minor 10): the other rows of the legend of task 50 are in it too.
         XCTAssertEqual(AppMessage.reviewRoomAirMixed.texts, [
             ReviewAirflowText.roomAirMixedLegend, ReviewAirflowText.roomAirMixedPictureLabel,
@@ -89,10 +89,9 @@ final class AirflowRoomAirMixedTests: XCTestCase {
         let result = try estimate([register])
         let arrows = try XCTUnwrap(result.gridArrows)
         XCTAssertFalse(arrows.isEmpty)
-        let fanPoints = result.streamlines.flatMap(\.points).map { SIMD2($0.x, $0.z) }
+        let fanPoints = result.streamlines.flatMap(\.points).map(\.simd)
         for arrow in arrows {
-            let origin = SIMD2(arrow.origin.x, arrow.origin.z)
-            let nearest = fanPoints.map { simd_distance($0, origin) }.min() ?? .infinity
+            let nearest = fanPoints.map { simd_distance($0, arrow.origin.simd) }.min() ?? .infinity
             XCTAssertLessThanOrEqual(nearest, AirflowConstants.directionGridFanReachMeters + 1e-4)
         }
         XCTAssertFalse(arrows.contains { $0.origin.z > -1.5 }, "nothing away from the south wall the jet runs along")

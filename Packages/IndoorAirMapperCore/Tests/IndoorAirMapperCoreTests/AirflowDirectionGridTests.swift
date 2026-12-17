@@ -3,7 +3,7 @@ import simd
 @testable import IndoorAirMapperCore
 
 /// At More detail a coarse layer of short arrows at the middle of the room's height shows only the
-/// direction of the estimated movement: same length, no arrow where the field is stagnant.
+/// direction of the estimated movement: same length, only beside a visible path.
 final class AirflowDirectionGridTests: XCTestCase {
     private let estimator = QualitativeAirflowEstimator()
 
@@ -11,10 +11,15 @@ final class AirflowDirectionGridTests: XCTestCase {
         try estimator.estimate(AirflowInput(geometry: geometry, hvac: hvac, settings: AirflowSettings(detail: detail), includeStreamlines: true))
     }
 
+    private func wallSupply() throws -> HVACAnnotation {
+        try AirflowTestRooms.vent(.supply, at: SIMD3(-3.99, 1.5, 0), pattern: .linear,
+                                  direction: SIMD3(1, 0, 0), surfaceNormal: SIMD3(1, 0, 0))
+    }
+
     func testMoreGivesUnitArrowsAtMidHeightInsideTheRoomAndOutsideFurniture() throws {
         let cabinet = try AirflowTestRooms.object("storage", center: SIMD3(0, 1.5, 0), size: SIMD3(1.6, 3.0, 1.6))
         let room = try AirflowTestRooms.standardRoom(objects: [cabinet])
-        let arrows = try XCTUnwrap(try estimate(room, try AirflowTestRooms.leftSupplyRightReturn()).gridArrows)
+        let arrows = try XCTUnwrap(try estimate(room, [try wallSupply()]).gridArrows)
         let space = try XCTUnwrap(AirflowSpace(geometry: room))
 
         // Task 50: only where the one slot's fan reaches, so a handful instead of the whole room.
@@ -30,13 +35,60 @@ final class AirflowDirectionGridTests: XCTestCase {
         }
     }
 
-    func testArrowsFollowTheFieldDirection() throws {
-        let input = AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: try AirflowTestRooms.leftSupplyRightReturn(), settings: AirflowSettings(detail: .more), includeStreamlines: true)
-        let arrows = try XCTUnwrap(try estimator.estimate(input).gridArrows)
+    func testArrowsFollowAnActualNearbySupplyPath() throws {
+        let result = try estimate(try AirflowTestRooms.standardRoom(), [try wallSupply()])
+        let arrows = try XCTUnwrap(result.gridArrows)
+        XCTAssertFalse(arrows.isEmpty)
         for arrow in arrows {
-            let field = try XCTUnwrap(estimator.fieldDirection(at: arrow.origin.simd, input: input))
-            XCTAssertEqual(simd_distance(field, arrow.direction.simd), 0, accuracy: 1e-5)
+            XCTAssertGreaterThan(arrow.direction.x, 0.9)
+            XCTAssertTrue(result.streamlines.contains { line in
+                zip(line.points, line.points.dropFirst()).contains { a, b in
+                    let edge = b.simd - a.simd
+                    let u = min(1, max(0, simd_dot(arrow.origin.simd - a.simd, edge) / simd_length_squared(edge)))
+                    return simd_distance(arrow.origin.simd, a.simd + edge * u) <= AirflowConstants.directionGridFanReachMeters
+                }
+            })
         }
+    }
+
+    func testOnlyVisibleSegmentsAtTheRightHeightCanSupportAnArrow() throws {
+        // A short partition leaves the origin inside the outer wall outline.
+        let divider = try AirflowTestRooms.verticalSurface(.wall, center: SIMD3(0, 1.5, 0), width: 0.6, height: 3, yaw: .pi / 2)
+        let room = try AirflowTestRooms.standardRoom(extraSurfaces: [divider])
+        let space = try XCTUnwrap(AirflowSpace(geometry: room))
+        let origin = SIMD3<Float>(-0.2, 1.5, 0)
+        XCTAssertTrue(space.isInsideWalls(origin))
+        XCTAssertNotEqual(space.trace(from: origin, to: SIMD3(0.1, 1.5, 0)), .clear)
+        func line(_ x: Float, _ y: Float, reverse: Bool = false) -> AirflowStreamline {
+            let z: Float = reverse ? -1 : 1
+            return AirflowStreamline(sourceHVACID: UUID(), points: [CodableVector3(SIMD3(x,y,-z)), CodableVector3(SIMD3(x,y,z))],
+                                     termination: .throwSpent, kind: .supplyDischarge)
+        }
+        func direction(_ lines: [AirflowStreamline]) -> SIMD3<Float>? {
+            AirflowDirectionGrid.Paths(lines, height: origin.y).direction(at: origin, in: space)
+        }
+        let near = line(-0.2, 1.5)
+        XCTAssertEqual(direction([near]), SIMD3<Float>(0,0,1), "between samples")
+        XCTAssertNil(direction([line(-0.1, 2.916)]), "ceiling path above the same floor point")
+        XCTAssertNil(direction([line(0.1, 1.5)]), "opposite side of a partition")
+        XCTAssertNil(direction([near, line(-0.2, 1.5, reverse: true)]))
+        var bad = near
+        bad.points[1] = bad.points[0]
+        XCTAssertNil(direction([bad]))
+        bad.points[1].z = .nan
+        XCTAssertNil(direction([bad]))
+        var nonSupply = near
+        nonSupply.kind = .returnIntake
+        XCTAssertNil(direction([nonSupply]))
+    }
+
+    func testExplicitSystemOffCannotGenerateASketchEvenWithAnOldSupplyRole() throws {
+        var vent = try wallSupply()
+        vent.airAnswer = .systemOff
+        let estimate = try estimate(try AirflowTestRooms.standardRoom(), [vent])
+        XCTAssertTrue(estimate.arrows.isEmpty)
+        XCTAssertTrue(estimate.streamlines.isEmpty)
+        XCTAssertEqual(estimate.gridArrows, [])
     }
 
     func testNoArrowWhereTheFieldIsStagnant() throws {

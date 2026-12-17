@@ -456,7 +456,8 @@ public enum PlacementGuidanceAdvisor {
         if room.vents.isEmpty {
             sentences.append(noVentsSentence)
         } else {
-            if !room.vents.contains(where: { $0.type == .supply }) {
+            // A vent of unknown type is taken as a supply by the stream rule (audit H14), so its own line below says so.
+            if !room.vents.contains(where: { $0.type == .supply || $0.type == .unknown }) {
                 sentences.append(noSupplySentence)
             }
             if !room.vents.contains(where: { g.ventTypesWhereAirLeaves.contains($0.type) }) {

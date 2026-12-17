@@ -1,8 +1,8 @@
 import Foundation
 
-/// What the new fresh air method found for one fall, as a value the rest of the app can use: the exchange rate
-/// with its range and quality, the level of the incoming air and whether it looks like outdoor air or house
-/// air, and the stretch it came from. Reasons are for the export, the flight recorder and Diagnostics only.
+/// The CO2 dilution rate, its uncertainty, the estimated background and the interval used.
+/// The serialized band names are retained for compatibility. This measurement cannot
+/// distinguish direct outdoor air from exchange with adjacent spaces.
 public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
     public enum Quality: String, Codable, Sendable, CaseIterable {
         /// A fall of at least one time constant, 200 ppm or more above a settled background, fitting well.
@@ -91,11 +91,11 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
         }
     }
 
-    /// What the room traded air with, by the fitted background.
+    /// Historical wire codes for the background level. They do not identify the air source.
     public enum IncomingAir: String, Codable, Sendable, CaseIterable {
-        /// Near outdoor levels: mostly outdoor air came in (through windows, supply vents or the whole house).
+        /// The estimated background is near the reference level.
         case outdoorLike
-        /// Well above outdoor air: mostly air from the rest of the house came in.
+        /// The estimated background is above the reference band.
         case houseAir
         /// No settled background to say.
         case unclear
@@ -128,10 +128,10 @@ public struct AirExchangeResult: Codable, Equatable, Hashable, Sendable {
 
     public var quality: Quality
     public var reasons: [Reason]
-    /// Air changes an hour with the room's surroundings. Nil with quality none.
+    /// Effective CO2 dilution per hour during the fitted interval. Nil with quality none.
     public var ratePerHour: Double?
     public var rateRange: ClosedRange<Double>?
-    /// The incoming air's level in ppm. Nil with quality none.
+    /// Estimated CO2 background, adjusted for any remaining occupants. Nil with quality none.
     public var backgroundPPM: Double?
     public var incomingAir: IncomingAir
     /// The readings the fit used, first to last.

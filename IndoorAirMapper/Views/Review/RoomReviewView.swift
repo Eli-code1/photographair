@@ -292,8 +292,7 @@ struct ReviewAirflowLegend: View {
                     .accessibilityIdentifier("review.airflowRoomNotEstimated")
             }
             if !isFolded {
-                // Task 74: a supply's jet that fades with distance, a return's dotted ring, and the room air called
-                // mixed where no jet passes.
+                // Explain the sketch even when there is no space for its mixing label.
                 ReviewAirflowLegendRow(text: ReviewAirflowText.airStreamLegend)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Circle()

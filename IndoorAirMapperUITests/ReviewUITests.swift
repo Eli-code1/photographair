@@ -194,7 +194,7 @@ final class ReviewUITests: XCTestCase {
         enableAirflow(in: app)
         XCTAssertTrue(element("review.airflowLegend", in: app).waitUntilExists(timeout: 15), "show airflow: the legend")
         XCTAssertFalse(app.alerts.firstMatch.exists, "show airflow: no alert before the airflow")
-        XCTAssertTrue(element("review.airflowLegend", in: app).label.contains("Estimated air movement."), "show airflow: the legend's line")
+        XCTAssertTrue(element("review.airflowLegend", in: app).label.contains("Airflow sketch if the vents are running."), "show airflow: the legend's line")
         XCTAssertFalse(app.switches["Show streamlines"].exists, "show airflow: one switch only")
         for detail in ["Less", "Normal", "More"] {
             XCTAssertTrue(element("review.airflowDetail", in: app).buttons[detail].exists, "show airflow: \(detail)")
@@ -240,10 +240,12 @@ final class ReviewUITests: XCTestCase {
         let fold = element("review.airflowLegendFold", in: app)
         let folded = legend.label
         XCTAssertFalse(folded.contains(ReviewUITests.airStreamLine), "legend: starts folded: \(folded)")
-        XCTAssertTrue(folded.contains("Estimated air movement."), "legend: \(folded)")
+        XCTAssertTrue(folded.contains("Airflow sketch if the vents are running."), "legend: \(folded)")
         fold.tap()
         XCTAssertTrue(legend.waitUntilExists(timeout: 5), "legend: still there")
         XCTAssertTrue(legend.label.contains(ReviewUITests.airStreamLine), "legend: opens: \(legend.label)")
+        XCTAssertTrue(legend.label.contains("Mixing unknown"))
+        XCTAssertFalse(legend.label.contains("Room air: mixed"))
         fold.tap()
         // Task 151: on an iPhone the folded legend showed a moment after the tap; read at once, the label was still
         // the open one (the screen recording ended folded).

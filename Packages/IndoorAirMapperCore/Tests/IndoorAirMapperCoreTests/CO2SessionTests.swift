@@ -328,8 +328,7 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), future)
     }
 
-    /// Build 84 (the owner, 2026-11-07): the new method usually measures air traded with the rest of the house, so the
-    /// screens say "air exchange". "Fresh air" stays only where outdoor air is meant.
+    /// Keep the existing workflow labels. A fitted background cannot prove outdoor supply.
     func testTheScreensSayAirExchangeAndFreshAirOnlyForOutdoorAir() {
         XCTAssertEqual(CO2SessionText.airSection, "Air exchange")
         XCTAssertEqual(CO2SessionText.workOutAir, "Work Out the Air Exchange")
@@ -337,9 +336,11 @@ final class CO2SessionTests: XCTestCase {
         XCTAssertEqual(CO2SessionText.freshAirTapToWorkOut, "Air exchange: tap to work it out")
         XCTAssertEqual(CO2SessionText.airNotWorkedOut, "The air exchange couldn't be worked out this time: check the people and times, then try again.")
         XCTAssertEqual(CO2SessionText.airNeedsPeople, "Add at least one person: the air exchange estimate needs someone breathing in the room.")
-        XCTAssertTrue(CO2SessionText.betaOurVersion.hasPrefix("PhotographAir uses its own Swift version of the model, with the air exchange it worked out from your reading."))
+        XCTAssertTrue(CO2SessionText.betaOurVersion.hasPrefix("PhotographAir uses its own Swift version of the model with the CO2 dilution estimate."))
+        XCTAssertTrue(CO2SessionText.betaOurVersion.contains("The model assumes outdoor air when the estimated background is near outdoor levels."))
+        XCTAssertTrue(CO2SessionText.betaOurVersion.contains("The reading can't confirm that assumption."))
         XCTAssertTrue(CO2SessionText.betaNotSafety.contains("like more fresh air"), "outdoor air is meant there")
-        // Build 105: the estimate's footer repeats the "low number" line beside the band, which shows only for outdoor air.
+        // Build 105: the estimate's footer repeats the "low number" line beside the band, which uses the outdoor-air assumption.
         let shown = CO2SessionText.allTexts.filter { $0 != CO2SessionText.betaNotSafety && $0 != CO2SessionText.estimateFooter && $0 != CO2SessionText.airDetail(airChangesPerHour: 2.7) }
             + CO2StopWarning.allTexts + [AirExchangeText.legacyLine, AirExchangeText.legacyRowLine]
         for text in shown {

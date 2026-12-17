@@ -79,7 +79,7 @@ enum AirflowRenderer {
             entities.append(entity)
         }
         if let position = estimate.roomAirMixedLabelPosition?.simd, isFinite(position) {
-            // Task 50: once, on free floor away from every vent, the short words "Room air: mixed", drawn like a
+            // Task 50: once, on free floor away from every vent, the short words "Mixing unknown", drawn like a
             // vent's label: the same size, screen scaled, on top. The full sentence is in the legend. The label keeps
             // its own name, so the review turns it to face the screen like every other label.
             let holder = Entity()

@@ -21,10 +21,12 @@ saved on the iPad, and, if you agree, sent to the research lab.
 3. **Add a room** and tap **Scan Room**. Walk slowly along the walls with the camera pointed at them, and turn the
    lights on. The app tells you when it has enough.
 4. **Vents.** While you scan, the app outlines some of the vents it sees: tap an outline to keep it. It won't find
-   every vent, so add the rest with **Add**, then **Vent**, in Review in 3D.
+   every vent, so add the rest with **Add**, then **Vent**, in Review in 3D. The airflow picture sketches
+   possible paths if the vents are running. A scan cannot tell you how well the air mixes.
 5. **Place the sampler.** In Review in 3D, **Suggest a Spot** shows where the app would put it, and you can move it.
 6. **CO2 (optional).** On the room's CO2 page, **Start a Reading** with the Aranet4 in the room. The app works out
-   roughly how quickly air exchanges between the room and its surroundings.
+   how fast CO2 was diluted during that reading. The background is estimated. The outdoor share is unknown.
+   A rough result from falling CO2 still appears automatically. Only a result from rising CO2 asks you to opt in.
 7. **Review pictures.** If you agreed to send, a card on the room's screen opens **Review Pictures**. The scan-finished
    screen and the project screen also say how many pictures wait, with **Review Pictures** right under the line, and
    Settings shows "12 pictures wait for your check" until you do. The iPad suggests which pictures to keep here.

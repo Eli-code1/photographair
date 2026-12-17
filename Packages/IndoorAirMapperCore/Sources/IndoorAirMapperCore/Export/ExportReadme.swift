@@ -267,16 +267,13 @@ enum ExportReadme {
             AIRFLOW
 
             Airflow content is a qualitative estimate from a simple software model
-            (qualitativeJetAndDraw). It is not a measurement. It contains no air speeds, flow
+            (qualitativeLocalJetAndDraw). It is not a measurement. It contains no air speeds, flow
             rates, or air change rates, and it must not be used as a substitute for measured
-            airflow. What the picture claims: air leaves each supply as a jet, a bundle of lines
-            that opens by about 22 degrees, runs along the surfaces it meets (a ceiling jet is
-            pressed to the ceiling until the wall and turns down the wall there; a jet that meets
-            a wall or the floor at an angle runs on along it), and fades with distance: strong
-            near the vent, lighter and thinner further on. A return or exhaust draws air only from
-            about one grille width, and where no jet passes the room air is called mixed. What it
-            does not claim: how far a supply's air really goes (that needs the flow rate, which a
-            scan cannot see), which way the air moves where no jet passes, or any path from a
+            airflow. The sketch assumes the vents are running. A vent marked systemOff is
+            omitted. A possible supply jet opens by about 22 degrees, follows surfaces and
+            fades with distance. The return or exhaust ring is drawn at one grille width.
+            Its radius is a drawing choice. Mixing is unknown throughout the room.
+            A scan cannot establish the actual throw, the outdoor share, or a path from a
             supply to a return. The length a line fades over is fifteen times the longer side of
             its vent, 3 to 12 m, a choice for the picture; along a ceiling a line runs on to the
             wall whatever that length. A jet ends at large furniture, where it meets a wall head
@@ -302,8 +299,12 @@ enum ExportReadme {
                                  from 0.
               drawRings          One per return or exhaust: center, normal, and radiusMeters, the
                                  grille's longer side. Its arrows start on this ring.
-              roomAirMixedLabelPosition  Where the picture says once that the room air is mixed.
-              gridArrows         Only at detail "more": arrows of one length all over the room.
+              roomAirMixedLabelPosition  Layout anchor for "Mixing unknown". The legacy key
+                                 gives no information about whether the room is mixed.
+              gridArrows         Only at detail "more". Each arrow follows nearby visible
+                                 supply paths within 0.375 m in 3D. Conflicting directions
+                                 and blocked arrows are omitted. Older qualitativeJetAndDraw
+                                 estimates used a room-wide field filtered in plan view.
               notEstimatedMarks  Points on the floor where the estimate has nothing to say: walls
                                  hide them from every supply, or the influences cancel. The air
                                  there may be still or mixed. Furniture never hides a place.
@@ -389,7 +390,8 @@ enum ExportReadme {
                                    room model.
                                    The facing is in the transform: its third column is the front.
             derived                Computed by the app from other stored values (derivedMetrics).
-            qualitativeJetAndDraw  The airflow model. qualitativeFanAndDraw in a file written by
+            qualitativeLocalJetAndDraw  The current sketch. Older estimates may still say
+                                   qualitativeJetAndDraw, or qualitativeFanAndDraw for files from
                                    task 50 to 73, qualitativePotentialField in one written before
                                    task 50. Airflow provenance always says estimated true and
                                    measured false.

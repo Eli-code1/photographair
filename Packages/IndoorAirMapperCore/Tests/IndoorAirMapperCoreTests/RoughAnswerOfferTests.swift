@@ -276,8 +276,8 @@ final class RoughAnswerOfferTests: XCTestCase {
                        "offered: the row says the reason, as before")
         session.air = session.air?.usingRoughAnswer()
         let line = try XCTUnwrap(CO2SessionText.pastRowAirLine(session, whyNot: nil))
-        XCTAssertTrue(line.hasPrefix("About "), line)
-        XCTAssertTrue(line.hasSuffix("air changes an hour (a rough answer)"), line)
+        XCTAssertTrue(line.hasPrefix("CO2 dilution · About "), line)
+        XCTAssertTrue(line.hasSuffix("per hour"), line)
         let panel = try XCTUnwrap(AirExchangeText.panelAnswer(for: try XCTUnwrap(session.air)))
         XCTAssertEqual(AirExchangeText.answerLines(panel, readings: []).first, AirExchangeText.riseAnswerLine, "the panel says why it is rough")
     }
@@ -303,8 +303,8 @@ final class RoughAnswerOfferTests: XCTestCase {
         firm.reasons = []
         firm.ratePerHour = 2.7
         firm.incomingAir = .outdoorLike
-        XCTAssertEqual(AirExchangeText.answerValue(firm), "2.7 air changes an hour")
-        XCTAssertEqual(AirExchangeText.headline(firm), "2.7 air changes an hour", "fix round 1 (M2): the same words on the past list and in Review in 3D")
+        XCTAssertEqual(AirExchangeText.answerValue(firm), "2.7 per hour")
+        XCTAssertEqual(AirExchangeText.headline(firm), "CO2 dilution · 2.7 per hour", "fix round 1 (M2): the same words on the past list and in Review in 3D")
         XCTAssertEqual(AirExchangeText.answerKind(firm), .firm)
         XCTAssertEqual(AirExchangeText.firmFooter(firm), "From CO2 falling in the empty room.")
         var stayed = firm
@@ -316,9 +316,9 @@ final class RoughAnswerOfferTests: XCTestCase {
         rise.reasons = [.fromARise]
         rise.ratePerHour = 0.8
         rise.incomingAir = .unclear
-        XCTAssertEqual(AirExchangeText.answerValue(rise), "About 0.8 air changes an hour")
+        XCTAssertEqual(AirExchangeText.answerValue(rise), "About 0.8 per hour")
         XCTAssertEqual(AirExchangeText.answerKind(rise), .rough)
-        XCTAssertEqual(AirExchangeText.headline(rise), "About 0.8 air changes an hour (a rough answer)")
+        XCTAssertEqual(AirExchangeText.headline(rise), "CO2 dilution · About 0.8 per hour")
         var none = firm
         none.quality = .none
         none.ratePerHour = nil
@@ -327,10 +327,10 @@ final class RoughAnswerOfferTests: XCTestCase {
 
     func testTheExactTexts() {
         XCTAssertEqual(AirExchangeText.roughHeader, "Rough Answer")
-        XCTAssertEqual(AirExchangeText.firmHeader, "Firm Answer")
-        XCTAssertEqual(AirExchangeText.answerRowLabel, "Air exchange")
+        XCTAssertEqual(AirExchangeText.firmHeader, "Estimated Dilution")
+        XCTAssertEqual(AirExchangeText.answerRowLabel, "CO2 dilution")
         XCTAssertEqual(AirExchangeText.riseAnswerLine,
-                       "From CO2 rising after people came in, so it could be off by half. CO2 falling in an empty room gives a firm answer.")
+                       "From CO2 rising after people came in, so it could be off by half. The outdoor share is unknown.")
         XCTAssertEqual(AirExchangeText.useRoughAnswer, "Use the Rough Answer")
         XCTAssertEqual(AirExchangeText.leaveOutRoughAnswer, "Leave It Out")
     }
@@ -343,8 +343,8 @@ final class RoughAnswerOfferTests: XCTestCase {
         XCTAssertEqual(AppMessage.roomCO2FirmAnswer.place, .roomScreen)
         let labels = AppMessage.roomCO2AirExchange.texts
         for text in [AirExchangeText.roughHeader, AirExchangeText.firmHeader, AirExchangeText.answerRowLabel, AirExchangeText.useRoughAnswer,
-                     AirExchangeText.leaveOutRoughAnswer, "About 0.8 air changes an hour", "2.7 air changes an hour",
-                     "About 0.8 air changes an hour (a rough answer)"] {
+                     AirExchangeText.leaveOutRoughAnswer, "About 0.8 per hour", "2.7 per hour",
+                     "CO2 dilution · About 0.8 per hour"] {
             XCTAssertTrue(labels.contains(text), text)
         }
     }
@@ -352,7 +352,7 @@ final class RoughAnswerOfferTests: XCTestCase {
     func testTheTextsFollowTheVoice() {
         let texts = [AirExchangeText.roughHeader, AirExchangeText.firmHeader, AirExchangeText.answerRowLabel, AirExchangeText.riseAnswerLine,
                      AirExchangeText.firmFooterEmptyRoom, AirExchangeText.firmFooterSomeoneStayed, AirExchangeText.useRoughAnswer,
-                     AirExchangeText.leaveOutRoughAnswer, "About 0.8 air changes an hour (a rough answer)"]
+                     AirExchangeText.leaveOutRoughAnswer, "CO2 dilution · About 0.8 per hour"]
         for text in texts {
             XCTAssertFalse(text.contains("\u{2014}"), "no em dash: \(text)")
             XCTAssertFalse(text.contains("\u{2013}"), text)

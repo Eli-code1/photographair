@@ -4,7 +4,7 @@ import XCTest
 final class ReviewAirflowPolicyTests: XCTestCase {
     func testHeadingAndLegendAreFixed() {
         XCTAssertEqual(ReviewAirflowText.heading, "Estimated Air Movement")
-        XCTAssertEqual(ReviewAirflowText.legend, "Estimated air movement.")
+        XCTAssertEqual(ReviewAirflowText.legend, "Airflow sketch if the vents are running.")
     }
 
     func testFixedTextContainsNoAirflowQuantity() {

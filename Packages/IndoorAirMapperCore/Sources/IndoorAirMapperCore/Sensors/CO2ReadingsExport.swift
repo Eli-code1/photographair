@@ -96,6 +96,14 @@ enum CO2ReadingsExport {
                               an empty session. It can hold hours from anywhere the sensor has
                               been, so none of it counts for the room.
 
+        When present, air.exchange.ratePerHour estimates CO2 dilution during this
+        reading. It cannot identify outdoor airflow. Its quality describes the fit.
+        backgroundPPM is an estimated CO2 level, adjusted for remaining occupants
+        when possible. The legacy incomingAir codes describe this background only.
+        outdoorLike means near the reference level, houseAir means above that band,
+        and unclear means the background is unresolved. The outdoor share is unknown.
+        A rise is always rough and requires the user's choice. A fall can also be rough.
+
         The checks of a session, per minute (starting values of the field protocol, to be
         revised): settling, the first 5 minutes; stuck, the same CO2, temperature and humidity
         for 5 readings in a row; moved, a temperature step of 2 C within 10 minutes or a

@@ -336,15 +336,17 @@ final class CO2DesignShotsUITests: XCTestCase {
         let outdoor = element("co2.air.result.0", in: app)
         XCTAssertTrue(outdoor.waitUntilExists(timeout: 5))
         // Task b97: the firm answer is a white label and value row, its unit in the value, under Firm Answer.
-        XCTAssertTrue(outdoor.label.contains(" air changes an hour"), outdoor.label)
+        XCTAssertTrue(outdoor.label.contains(" per hour"), outdoor.label)
         XCTAssertFalse(outdoor.label.contains("About"), outdoor.label)
         XCTAssertFalse(outdoor.label.contains("rest of the building"), outdoor.label)
-        XCTAssertEqual(element("co2.air.answerHeader", in: app).label.lowercased(), "firm answer")
-        XCTAssertTrue(element("co2.air.firm.footer", in: app).label.hasPrefix("From CO2 falling in the empty room. A room's worth of fresh air about every"),
+        XCTAssertEqual(element("co2.air.answerHeader", in: app).label.lowercased(), "estimated dilution")
+        XCTAssertTrue(element("co2.air.firm.footer", in: app).label.hasPrefix("From CO2 falling in the empty room. At this rate, CO2 above background would halve in"),
                       element("co2.air.firm.footer", in: app).label)
         XCTAssertFalse(element("co2.air.rough.use", in: app).exists, "no offer beside a firm answer")
-        // Build 105 (the owner's choice B): where the air came from is its own value row.
-        XCTAssertTrue(element("co2.air.incoming", in: app).label.contains("ppm CO2, like outdoor air"), element("co2.air.incoming", in: app).label)
+        // An estimated background does not identify the source.
+        XCTAssertTrue(element("co2.air.incoming", in: app).label.contains("ppm CO2"), element("co2.air.incoming", in: app).label)
+        XCTAssertFalse(element("co2.air.incoming", in: app).label.contains("outdoor air"))
+        XCTAssertTrue(element("co2.air.firm.footer", in: app).label.contains("The outdoor share is unknown."))
         both("41-new-answer-outdoor-air")
         let beta = element("co2.air.beta", in: app)
         scrollTo(beta, in: app)
@@ -364,7 +366,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         XCTAssertTrue(about.waitUntilExists(timeout: 5))
         about.tap()
         // Task b86: the line about this app says what is true now, on the page of its own.
-        let ours = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "It gives a number only when the air coming in looks like outdoor air.")).firstMatch
+        let ours = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "The reading can't confirm that assumption.")).firstMatch
         XCTAssertTrue(ours.waitUntilExists(timeout: 5), "the background page")
         XCTAssertTrue(app.staticTexts["What CERN says"].exists)
         both("50-about-this-estimate")
@@ -384,7 +386,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         let house = element("co2.air.result.0", in: app)
         XCTAssertTrue(house.waitUntilExists(timeout: 5))
         XCTAssertFalse(house.label.contains("rest of the building"), "the next row says it: \(house.label)")
-        XCTAssertTrue(element("co2.air.incoming", in: app).label.contains("ppm CO2, mostly from other rooms"), element("co2.air.incoming", in: app).label)
+        XCTAssertTrue(element("co2.air.incoming", in: app).label.contains("ppm CO2"), element("co2.air.incoming", in: app).label)
         XCTAssertTrue(element("co2.air.firm.footer", in: app).label.hasSuffix("A stretch when someone sat close to the sensor was left out."),
                       element("co2.air.firm.footer", in: app).label)
         XCTAssertFalse(element("co2.air.beta", in: app).exists, "house air: no estimate")
@@ -409,10 +411,10 @@ final class CO2DesignShotsUITests: XCTestCase {
         open(0, in: app)
         let offer = element("co2.air.rough.offer", in: app)
         XCTAssertTrue(offer.waitUntilExists(timeout: 5))
-        XCTAssertTrue(offer.label.contains("About 0.8 air changes an hour"), offer.label)
+        XCTAssertTrue(offer.label.contains("About 0.8 per hour"), offer.label)
         XCTAssertEqual(element("co2.air.answerHeader", in: app).label.lowercased(), "rough answer")
         XCTAssertEqual(element("co2.air.rough.footer", in: app).label,
-                       "From CO2 rising after people came in, so it could be off by half. CO2 falling in an empty room gives a firm answer.")
+                       "From CO2 rising after people came in, so it could be off by half. The outdoor share is unknown.")
         XCTAssertTrue(element("co2.air.noRate", in: app).exists, "the reason no fall gave a number comes first")
         XCTAssertFalse(element("co2.air.result.0", in: app).exists, "not the reading's answer until it's used")
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Could be")).firstMatch.exists, "no range on the screen")
@@ -423,7 +425,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         use.tap()
         let used = element("co2.air.result.0", in: app)
         XCTAssertTrue(used.waitUntilExists(timeout: 5))
-        XCTAssertTrue(used.label.contains("About 0.8 air changes an hour"), used.label)
+        XCTAssertTrue(used.label.contains("About 0.8 per hour"), used.label)
         XCTAssertEqual(element("co2.air.answerHeader", in: app).label.lowercased(), "rough answer", "the rough header stays")
         XCTAssertTrue(element("co2.air.rough.leaveOut", in: app).exists)
         XCTAssertFalse(element("co2.air.beta", in: app).exists, "no infection estimate from a rise")
@@ -431,7 +433,7 @@ final class CO2DesignShotsUITests: XCTestCase {
         back(app)
         let row = element("co2.pastSession.0", in: app)
         XCTAssertTrue(row.waitUntilExists(timeout: 5))
-        XCTAssertTrue(row.label.contains("(a rough answer)"), row.label)
+        XCTAssertTrue(row.label.contains("CO2 dilution · About"), row.label)
         both("53-rough-answer-used-list")
 
         open(0, in: app)

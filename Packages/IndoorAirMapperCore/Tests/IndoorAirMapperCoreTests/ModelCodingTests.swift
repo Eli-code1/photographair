@@ -236,7 +236,7 @@ final class ModelCodingTests: XCTestCase {
         let object = try jsonObject(estimate)
         let provenance = try XCTUnwrap(object["provenance"] as? [String: Any])
 
-        XCTAssertEqual(provenance["method"] as? String, "qualitativeJetAndDraw", "task 74")
+        XCTAssertEqual(provenance["method"] as? String, "qualitativeLocalJetAndDraw")
         XCTAssertEqual(provenance["estimated"] as? Bool, true)
         XCTAssertEqual(provenance["measured"] as? Bool, false)
         XCTAssertEqual(object["label"] as? String, "Estimated Air Movement")

@@ -9,8 +9,7 @@ import Foundation
 /// was there, and the project screen, which the person passes between rooms. Each is one calm line with Check Pictures
 /// right under it. Settings says how many wait in place of "Everything sent" (`SyncStatus.showing(picturesWaiting:)`).
 ///
-/// It reminds only. Nothing here lets a picture go: a person still looks at each one on Check Pictures and taps Done
-/// (the university approval rests on this).
+/// It reminds only. Nothing here lets a picture go: a person still looks at each one on Check Pictures and taps Done.
 public enum PictureCheckReminder {
     /// A room with its count of pictures nobody has decided about.
     public struct Room: Equatable, Sendable, Identifiable {

@@ -152,7 +152,7 @@ final class AirflowLongJetTests: XCTestCase {
 
     func testTheNewPictureHasItsOwnMethodNameAndVersion() throws {
         XCTAssertEqual(AirflowProvenance.jetAndDrawMethod, "qualitativeJetAndDraw")
-        XCTAssertEqual(AirflowProvenance().method, "qualitativeJetAndDraw")
+        XCTAssertEqual(AirflowProvenance().method, "qualitativeLocalJetAndDraw")
         XCTAssertEqual(AirflowDocument.currentSchemaVersion, 4)
         let estimate = try estimator.estimate(AirflowInput(geometry: try AirflowTestRooms.standardRoom(), hvac: try AirflowTestRooms.leftSupplyRightReturn(), includeStreamlines: true))
         XCTAssertTrue(estimate.isJetAndDraw)
@@ -179,9 +179,9 @@ final class AirflowLongJetTests: XCTestCase {
     }
 
     func testTheLegendDescribesAFadingJetTheRingAndTheMixedRoom() {
-        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply: strong near the vent, fading as it goes. The app doesn't know how far it carries.")
-        XCTAssertEqual(ReviewAirflowText.returnDrawLegend, "Dotted ring: a return or exhaust draws air only from about this close.")
-        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Room air: mixed. Where no line passes, the app doesn't know which way the air goes.")
+        XCTAssertEqual(ReviewAirflowText.airStreamLegend, "Air from a supply could follow these lines. The fading shows distance. The scan can't tell how far air travels.")
+        XCTAssertEqual(ReviewAirflowText.returnDrawLegend, "A dotted ring marks a return or exhaust. Its size comes from the grille.")
+        XCTAssertEqual(ReviewAirflowText.roomAirMixedLegend, "Mixing unknown. A scan can't tell how well the room air mixes.")
         for text in [ReviewAirflowText.airStreamLegend, ReviewAirflowText.returnDrawLegend, ReviewAirflowText.roomAirMixedLegend] {
             XCTAssertNil(text.rangeOfCharacter(from: .decimalDigits), text)
             XCTAssertFalse(text.contains("\u{2014}"), text)

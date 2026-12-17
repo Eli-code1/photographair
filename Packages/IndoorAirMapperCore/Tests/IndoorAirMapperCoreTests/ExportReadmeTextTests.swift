@@ -106,6 +106,15 @@ final class ExportReadmeTextTests: XCTestCase {
         XCTAssertTrue(flowed.contains("absent when a side is not known"))
     }
 
+    func testDistinguishesFittedBackgroundFromSourceAndSketchFromObservation() {
+        let text = readme.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(text.contains("air.exchange.ratePerHour estimates CO2 dilution"))
+        XCTAssertTrue(text.contains("The outdoor share is unknown."))
+        XCTAssertTrue(text.contains("legacy incomingAir codes describe this background only"))
+        XCTAssertTrue(text.contains("room-wide field filtered in plan view"))
+        XCTAssertTrue(text.contains("supply paths within 0.375 m in 3D"))
+    }
+
     func testExplainsEveryOptionalKeyOfTheAirflowEstimate() {
         for key in ["driftStartIndex", "lengthMeters", "notEstimatedMarks", "gridArrows", "ventNotes", "drawRings", "roomAirMixedLabelPosition"] {
             XCTAssertTrue(readme.contains(key), "README does not explain \(key)")

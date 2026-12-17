@@ -84,7 +84,7 @@ final class AirExchangeFixRound1Tests: XCTestCase {
         XCTAssertEqual(result.quality, .rough)
         XCTAssertTrue(result.reasons.contains(.breathingDoesNotFit), "\(result.reasons)")
         XCTAssertNil(AirExchangeText.incomingLine(result))
-        XCTAssertEqual(AirExchangeText.detail(result), "A room's worth of air about every 4 hours.")
+        XCTAssertNil(AirExchangeText.detail(result), "No half-time to an unresolved background")
     }
 
     /// A sleeping adult (about 0.0027 L/s) in a 20 m3 room at 0.3 an hour with house air at 880: the derived level
@@ -123,7 +123,7 @@ final class AirExchangeFixRound1Tests: XCTestCase {
         var good = answer(rate: 0.3, quality: .good, background: 880, incoming: .houseAir)
         good.setAsides = [AirExchangeSetAside(start: origin, end: origin.addingTimeInterval(1_800), reason: .breathNearMonitor)]
         XCTAssertEqual(AirExchangeText.answerLines(good, readings: []), [
-            "The air coming in held about 880 ppm of CO2, so most of it came from other rooms, not outdoors.",
+            "The estimated background was 880 ppm CO2.",
             "A stretch when someone sat close to the sensor was left out.",
         ])
     }

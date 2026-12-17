@@ -58,6 +58,33 @@ final class ScanEndCO2UITests: XCTestCase {
         XCTAssertTrue(element("scan.completeTitle", in: app).waitUntilExists(timeout: 20), "the Room Scanned screen")
     }
 
+    func testCameraFramesWithoutScannerCannotFinish() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingTemporaryDiskStore", "-useMockRoomCapture",
+                               "-roomLocationScanHarness", "-scanReplay=framesOnly"]
+        app.launch()
+        let start = element("scan.startButton", in: app)
+        XCTAssertTrue(start.waitUntilExists(timeout: 15))
+        start.tap()
+        allowTheCameraIfAsked()
+        let camera = element("scan.mockCaptureView", in: app)
+        XCTAssertTrue(camera.waitUntilExists(timeout: 15))
+        XCTAssertTrue(QuickWait.until(NSPredicate(format: "value == 'Frames without scanner'"), on: camera, timeout: 4))
+        let finish = element("scan.finishButton", in: app)
+        XCTAssertTrue(finish.exists)
+        XCTAssertFalse(finish.isEnabled)
+        save("Replay waiting for RoomPlan", of: app)
+        XCTAssertTrue(element("scan.errorMessage", in: app).waitUntilExists(timeout: 15))
+        XCTAssertTrue(element("scan.closeButton", in: app).isEnabled)
+        XCTAssertFalse(element("scan.completeTitle", in: app).exists)
+        save("Replay startup failure", of: app)
+    }
+
+    func testMovingCameraReachesRoomScanned() {
+        let app = scanToTheRoomScannedScreen(forcingTheOffer: false, extra: ["-scanReplay=normal"])
+        save("Replay completed room", of: app)
+    }
+
     func testTheRoomScannedScreenOffersTheCO2SensorAndOpensItsPlacing() {
         let app = scanToTheRoomScannedScreen(forcingTheOffer: true)
         let offer = element("scan.placeCO2SensorButton", in: app)

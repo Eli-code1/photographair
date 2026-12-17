@@ -85,7 +85,7 @@ final class DemoClassroomCO2ReadingTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(exchange.volumeCubicMeters), 144, accuracy: 0.5)
         XCTAssertFalse(air.usesRoughAnswer)
         XCTAssertNil(air.roughAnswerOffered, "a firm answer, so no rough one is offered beside it")
-        XCTAssertEqual(AirExchangeText.answerValue(exchange), "\(AirExchangeText.rateText(rate)) air changes an hour")
+        XCTAssertEqual(AirExchangeText.answerValue(exchange), "\(AirExchangeText.rateText(rate)) per hour")
     }
 
     func testTheInfectionEstimateIsThereAsForARealReading() throws {

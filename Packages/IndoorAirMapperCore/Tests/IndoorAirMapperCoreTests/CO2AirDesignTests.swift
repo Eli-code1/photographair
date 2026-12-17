@@ -270,7 +270,7 @@ final class CO2AirDesignTests: XCTestCase {
         let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 20)], estimate: estimate([2.7], [113.4]))
         let lines = CO2SessionText.airAnswerLines(air: air, minutes: minutes(run: 60, ppm: moving), timeZone: utc)
         XCTAssertEqual(lines, [CO2AirAnswerLine(headline: "About 2.7 air changes an hour",
-                                                detail: "A room's worth of fresh air about every 22 minutes.")])
+                                                detail: "At this rate, CO2 above background would halve in about 15 minutes.")])
     }
 
     func testEachStretchIsLabeledWithItsTimes() {
@@ -278,15 +278,15 @@ final class CO2AirDesignTests: XCTestCase {
         let air = CO2SessionAir(peopleChanges: [.init(at: start, people: 2), .init(at: at(10), people: 0)], airChangedAt: [change], estimate: estimate([1.1, 3], [50, 96]))
         let lines = CO2SessionText.airAnswerLines(air: air, minutes: minutes(run: 60, ppm: moving), timeZone: utc)
         XCTAssertEqual(lines.map(\.headline), ["8:05 to 8:29 AM: about 1.1 air changes an hour", "8:29 to 8:59 AM: about 3.0 air changes an hour"])
-        XCTAssertEqual(lines[0].detail, "A room's worth of fresh air about every 55 minutes.")
-        XCTAssertEqual(lines[1].detail, "A room's worth of fresh air about every 20 minutes.")
+        XCTAssertEqual(lines[0].detail, "At this rate, CO2 above background would halve in about 38 minutes.")
+        XCTAssertEqual(lines[1].detail, "At this rate, CO2 above background would halve in about 14 minutes.")
     }
 
     func testTheArithmeticOfTheDetailAtItsEdges() {
         // The owner (build 79): the liters a second aren't relevant on a screen; they stay in the file.
-        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 0.2), "A room's worth of fresh air about every 5 hours.")
-        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 60), "A room's worth of fresh air about every minute.")
-        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 2.7), "A room's worth of fresh air about every 22 minutes.")
+        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 0.2), "At this rate, CO2 above background would halve in about 208 minutes.")
+        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 60), "At this rate, CO2 above background would halve in about a minute.")
+        XCTAssertEqual(CO2SessionText.airDetail(airChangesPerHour: 2.7), "At this rate, CO2 above background would halve in about 15 minutes.")
         // No fresh air: the headline alone.
         XCTAssertNil(CO2SessionText.airDetail(airChangesPerHour: 0))
     }

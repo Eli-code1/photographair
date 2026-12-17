@@ -1,10 +1,8 @@
 import Foundation
 
 extension CO2AirRules {
-    /// Build 79: the reading whose fresh air the Airflow tab of Review in 3D shows. Of the stopped readings
-    /// with an answer the CO2 page shows (the new method's rate since task b85j), the one that stopped last.
-    /// Nil when there's none, and then the tab shows nothing about CO2. Task b97 (design E): a firm answer from any
-    /// reading wins over a newer rough one the person used; a rough one shows only when no reading has a firm one.
+    /// Show the newest good fall in Review. Otherwise use the newest rough fall or
+    /// accepted rise. An offered rise has no result to show here.
     public static func newestAnswer(in sessions: [CO2Session]) -> CO2Session? {
         let answered = sessions.compactMap { session -> (session: CO2Session, kind: AirExchangeText.AnswerKind)? in
             guard session.stoppedAt != nil, let air = session.air else { return nil }

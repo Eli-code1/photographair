@@ -172,9 +172,8 @@ public enum CO2SessionText {
     public static let betaNotSafety = "A low number doesn't mean no risk, and it can't tell you whether this room is safe. Use it to compare rooms and changes, like more fresh air. Nobody here is known to be infected."
     public static let betaAssumes = "It assumes people seated, talking a third of the time, no masks, the original virus, and room air only (nobody face to face). It leaves out touching surfaces and other ways of catching it, and it's only as good as what you entered."
     public static let betaCERNSays = "CERN says CAiMIRA hasn't been reviewed, approved or certified by health authorities, that its absolute risk is uncertain, and that it's provided as is, with no warranty. CERN can't advise on medical questions, and this isn't medical advice."
-    /// Task b86: since b85j the estimate takes the app's own fresh air answer, and only when the air coming in looks
-    /// like outdoor air (the old line described CAiMIRA's own fit of the curve).
-    public static let betaOurVersion = "PhotographAir uses its own Swift version of the model, with the air exchange it worked out from your reading. It gives a number only when the air coming in looks like outdoor air. CERN hasn't reviewed or endorsed this app."
+    /// Describe the historical threshold as a model assumption, never as a measurement of origin.
+    public static let betaOurVersion = "PhotographAir uses its own Swift version of the model with the CO2 dilution estimate. The model assumes outdoor air when the estimated background is near outdoor levels. The reading can't confirm that assumption. CERN hasn't reviewed or endorsed this app."
     public static let betaCitation = "Henriques et al. 2022, Interface Focus 12:20210076. CAiMIRA is open source (Apache 2.0, Copyright 2020 CERN)."
     /// What follows `riskLine` when the group is open, in order.
     public static let betaLines = [betaNotSafety, betaAssumes, betaCERNSays, betaOurVersion, betaCitation]
@@ -231,20 +230,14 @@ public enum CO2SessionText {
         "About \(oneDecimal(airChangesPerHour)) air changes an hour"
     }
 
-    /// How often the room gets a room's worth of fresh air, in everyday terms, with no verdict: "A room's worth of
-    /// fresh air about every 22 minutes." The owner (build 79): the liters a second aren't relevant on a screen, so
-    /// they stay in the file. No fresh air at all gives no line: the headline says it.
-    public static func airDetail(airChangesPerHour: Double) -> String? {
-        guard airChangesPerHour > 0 else { return nil }
-        let minutes = 60 / airChangesPerHour
-        let every: String
-        if minutes >= 120 {
-            every = "about every \(Int((minutes / 60).rounded())) hours"
-        } else {
-            let whole = max(Int(minutes.rounded()), 1)
-            every = whole == 1 ? "about every minute" : "about every \(whole) minutes"
-        }
-        return "A room's worth of fresh air \(every)."
+    /// When the rate stays constant, the excess falls by half in ln(2) / rate hours.
+    public static func airDetail(airChangesPerHour rate: Double) -> String? {
+        guard rate.isFinite, rate > 0 else { return nil }
+        let minutes = 60 * log(2.0) / rate
+        guard minutes.isFinite, minutes < Double(Int.max) else { return nil }
+        let rounded = Int(minutes.rounded())
+        let duration = rounded < 1 ? "less than a minute" : rounded == 1 ? "about a minute" : "about \(rounded) minutes"
+        return "At this rate, CO2 above background would halve in \(duration)."
     }
 
     /// One line for each number of the fit. With more than one, each says the times it's for. Like `doubtLine`, no
