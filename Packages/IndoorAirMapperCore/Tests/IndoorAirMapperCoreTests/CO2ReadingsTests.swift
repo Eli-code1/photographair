@@ -77,6 +77,17 @@ final class CO2ReadingsTests: XCTestCase {
         XCTAssertNoThrow(try SyncRows.insertBody(list: .co2Readings, rows: rows))
     }
 
+    /// A damaged file can hold any whole number for CO2. The chart's scale and the breath check subtract and round
+    /// them as whole numbers, which stops the app on an overflow, so a value the sensor can't report reads as none.
+    func testACO2TheSensorCannotReportReadsAsNoValue() throws {
+        let lines = ["2026-10-14T17:46:40Z,9000000000000000000,21.00,40.0,1000.0,Aranet4 12345,live,",
+                     "2026-10-14T17:47:40Z,-5,21.00,40.0,1000.0,Aranet4 12345,live,",
+                     "2026-10-14T17:48:40Z,612,21.00,40.0,1000.0,Aranet4 12345,live,"]
+        let readings = CO2ReadingsFile.parse(CO2ReadingsFile.header + "\r\n" + lines.joined(separator: "\r\n") + "\r\n")
+        XCTAssertEqual(readings.map(\.co2PPM), [nil, nil, 612], "the rest of each line still reads")
+        XCTAssertEqual(CO2ChartRules.yDomain(ppm: readings.compactMap(\.co2PPM)), 500...700)
+    }
+
     func testAppendIsAppendOnlyAndDeduplicatedBySensorAndTime() throws {
         let folder = try directory("append")
         XCTAssertEqual(try CO2ReadingsFile.load(from: folder), [])
