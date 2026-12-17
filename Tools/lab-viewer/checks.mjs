@@ -20,16 +20,18 @@ function grab(name) {
 const corners = grab("CORNERS") + "\n" + page[page.findIndex(line => line.startsWith("for (const x of [-0.5, 0.5])"))];
 const code = [
   "num", "sub", "add", "mulv", "dot", "cross", "norm", "matrixOf", "parseDate", "M", "MIN_WALL", "VENT_COLOURS", "RULES",
-  "joined", "MAX_SESSION_MINUTES", "sessionMinutes", "buildScene", "View3D",
-].map(grab).join("\n") + "\n" + corners + "\nthis.out = { buildScene, sessionMinutes, View3D };";
+  "joined", "MAX_SESSION_MINUTES", "sessionMinutes", "buildScene", "View3D", "VENT_NAMES", "PATTERNS", "AIR", "metres",
+  "where", "positionOf", "factsOf",
+].map(grab).join("\n") + "\n" + corners + "\nthis.out = { buildScene, sessionMinutes, View3D, factsOf };";
 const context = { Image: class { set src(url) { this.url = url; context.images.push(this); } }, images: [] };
 vm.createContext(context);
 vm.runInContext(code, context);
-const { buildScene, sessionMinutes, View3D } = context.out;
+const { buildScene, sessionMinutes, View3D, factsOf } = context.out;
 
 const placed = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
-let failed = 0;
+let failed = 0, total = 0;
 function check(name, body) {
+  total += 1;
   try {
     body();
     console.log(`passed: ${name}`);
@@ -73,8 +75,21 @@ check("a session whose stop is years away is cut to 60 days of minutes", () => {
   assert.equal(minutes.minutes.length, 60 * 24 * 60);
 });
 
+// The app's own annotations.json keeps only each vent's and sampler's transform (the export adds a position).
+check("a vent and a sampler with only a transform say their height above the floor", () => {
+  const geometry = { surfaces: [{ kind: "floor", transform: placed(0, -0.1, 0), dimensions: { x: 4, y: 3, z: 0 } }] };
+  const annotations = {
+    hvac: [{ id: "v", type: "supply", transform: placed(1, 2.4, 0), surfaceNormal: { x: 0, y: -1, z: 0 }, widthMeters: 0.3, heightMeters: 0.3 }],
+    samplers: [{ id: "s", samplerID: "S1", transform: placed(0, 1.1, 0) }],
+  };
+  const scene = buildScene(geometry, annotations);
+  const height = type => new Map(factsOf(scene.picks.find(pick => pick.type === type), scene).rows).get("Height above the floor");
+  assert.equal(height("vent"), "2.50 m");
+  assert.equal(height("sampler"), "1.20 m");
+});
+
 if (failed) {
-  console.log(`${failed} of 3 checks failed`);
+  console.log(`${failed} of ${total} checks failed`);
   process.exit(1);
 }
-console.log("all 3 checks passed");
+console.log(`all ${total} checks passed`);

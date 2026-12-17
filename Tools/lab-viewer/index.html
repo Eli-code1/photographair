@@ -1306,14 +1306,20 @@ function where(v, floorY) {
   if (n) return "Wall";
   return null;
 }
+// Where a vent or a sampler is: the export's position, else the place in its transform (the app's own files).
+function positionOf(it) {
+  if (it.position && num(it.position.y) != null) return it.position;
+  const m = matrixOf(it.transform);
+  return m ? { x: m[12], y: m[13], z: m[14] } : null;
+}
 function factsOf(pk, scene) {
-  const it = pk.item, rows = [];
+  const it = pk.item, rows = [], at = positionOf(it);
   if (pk.type === "vent") {
     const title = VENT_NAMES[it.type] || "Vent";
     rows.push(["Size", pk.sized ? (pk.w.toFixed(2) + " by " + pk.h.toFixed(2) + " m") : "Not recorded"]);
     if (num(it.areaSquareMeters) != null) rows.push(["Area", it.areaSquareMeters.toFixed(3) + " m²"]);
     const on = where(it); if (on) rows.push(["On the", on]);
-    if (it.position && scene.floorY != null) rows.push(["Height above the floor", metres(it.position.y - scene.floorY)]);
+    if (at && scene.floorY != null) rows.push(["Height above the floor", metres(at.y - scene.floorY)]);
     if (it.dischargePattern) rows.push(["Air pattern", PATTERNS[it.dischargePattern] || it.dischargePattern]);
     if (it.airAnswer) rows.push(["Air answer", AIR[it.airAnswer] || it.airAnswer]);
     if (it.blowsBothWays) rows.push(["Blows", "To two sides"]);
@@ -1322,7 +1328,7 @@ function factsOf(pk, scene) {
   }
   const dm = it.derivedMetrics || {};
   if (it.samplerType) rows.push(["Type", it.samplerType]);
-  rows.push(["Height above the floor", metres(num(dm.heightAboveFloorMeters) != null ? dm.heightAboveFloorMeters : (scene.floorY != null && it.position ? it.position.y - scene.floorY : null))]);
+  rows.push(["Height above the floor", metres(num(dm.heightAboveFloorMeters) != null ? dm.heightAboveFloorMeters : (scene.floorY != null && at ? at.y - scene.floorY : null))]);
   rows.push(["Nearest vent", metres(num(dm.nearestVentMeters))]);
   rows.push(["Nearest supply", metres(num(dm.nearestSupplyMeters))]);
   rows.push(["Nearest return", metres(num(dm.nearestReturnMeters))]);
