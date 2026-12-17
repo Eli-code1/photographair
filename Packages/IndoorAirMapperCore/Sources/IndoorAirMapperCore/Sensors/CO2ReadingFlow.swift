@@ -169,8 +169,7 @@ public enum CO2LogLimit {
     /// Seconds from the start to the reminder, by the sensor's interval. An unknown interval counts
     /// as the shortest the app sets, so the reminder comes early rather than late.
     public static func reminderDelaySeconds(intervalSeconds: Int?) -> TimeInterval {
-        let known = intervalSeconds.flatMap { $0 > 0 ? $0 : nil }
-        return TimeInterval(reminderReadings * (known ?? CO2SessionRules.expectedIntervalSeconds))
+        TimeInterval(reminderReadings) * interval(intervalSeconds)
     }
 
     public static func reminderDate(for session: CO2Session) -> Date {
@@ -180,8 +179,13 @@ public enum CO2LogLimit {
     /// From here on the sensor has started writing over this reading's first minutes. An unknown interval
     /// counts as the shortest the app sets, so the date comes early rather than late.
     public static func lastSafeDate(for session: CO2Session) -> Date {
-        let known = session.sensorIntervalSeconds.flatMap { $0 > 0 ? $0 : nil }
-        return session.startedAt.addingTimeInterval(TimeInterval(capacityReadings * (known ?? CO2SessionRules.expectedIntervalSeconds)))
+        session.startedAt.addingTimeInterval(TimeInterval(capacityReadings) * interval(session.sensorIntervalSeconds))
+    }
+
+    /// In seconds, as a decimal: a damaged sessions file can hold any whole number, and multiplying it as one could
+    /// overflow and stop the app.
+    private static func interval(_ seconds: Int?) -> TimeInterval {
+        TimeInterval(seconds.flatMap { $0 > 0 ? $0 : nil } ?? CO2SessionRules.expectedIntervalSeconds)
     }
 
     /// When to remind someone whose finished reading is still on the sensor: the usual date, or an hour from

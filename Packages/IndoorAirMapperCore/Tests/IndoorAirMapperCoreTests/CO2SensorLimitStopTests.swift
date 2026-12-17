@@ -185,4 +185,15 @@ final class CO2SensorLimitStopTests: ProjectStoreTestCase {
         XCTAssertEqual(steps.steps, [CO2SessionText.nextStopSoon])
         XCTAssertEqual(steps.note, "It stops by itself on Mon, Jan 18 at 8:00 PM, when the sensor's memory is full.")
     }
+
+    /// A damaged co2-sessions.json can hold any whole number for the sensor's interval. The limit and the reminder
+    /// multiplied it as a whole number, which stops the app on an overflow, and the sweep reads every room at launch.
+    func testADamagedHugeSensorIntervalStillGivesADateInsteadOfStoppingTheApp() {
+        let damaged = session(interval: Int.max / 1000)
+        XCTAssertFalse(CO2SensorLimitStop.isDue(damaged, now: at(20_000)))
+        XCTAssertTrue(CO2SensorLimitStop.apply([damaged], readings: [], now: at(20_000)).stopped.isEmpty)
+        XCTAssertNotNil(CO2SensorLimitStop.nextDate([damaged]))
+        XCTAssertGreaterThan(CO2LogLimit.reminderDate(for: damaged), at(20_000))
+        XCTAssertNotNil(CO2LogLimit.waitingReminderDate(for: session(interval: Int.max / 1000, stoppedAt: 10), now: at(20)))
+    }
 }
