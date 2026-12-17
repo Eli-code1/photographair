@@ -83,7 +83,7 @@ public enum OpeningStateText {
             case .partiallyOpen: verb = "partly opened"
             case .closed: verb = "closed"
             case .doesNotOpen: verb = "marked as does not open"
-            case .unknown, nil: verb = "set to not known"
+            case .unknown, nil: verb = "set to not sure"
             }
         }
         let prefix = entry.kind == .correction ? "Correction: " : ""

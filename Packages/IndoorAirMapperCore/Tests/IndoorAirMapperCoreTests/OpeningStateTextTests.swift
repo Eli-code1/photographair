@@ -25,7 +25,7 @@ final class OpeningStateTextTests: XCTestCase {
         XCTAssertEqual(OpeningStateText.sentence(for: entry(door, name: "Door 2", kind: .door, to: "closed", at: evening)), "Door 2 closed")
         XCTAssertEqual(OpeningStateText.sentence(for: entry(door, name: "Door 2", kind: .door, to: "partiallyOpen", at: evening)), "Door 2 partly opened")
         XCTAssertEqual(OpeningStateText.sentence(for: entry(door, name: "Window 3", kind: .window, to: "doesNotOpen", at: evening)), "Window 3 marked as does not open")
-        XCTAssertEqual(OpeningStateText.sentence(for: entry(door, name: "Door 2", kind: .door, to: "unknown", at: evening)), "Door 2 set to not known")
+        XCTAssertEqual(OpeningStateText.sentence(for: entry(door, name: "Door 2", kind: .door, to: "unknown", at: evening)), "Door 2 set to not sure")
         XCTAssertEqual(OpeningStateText.sentence(for: entry(.allDoors, name: "All doors", kind: nil, to: "closed", at: evening)), "All doors closed")
         XCTAssertEqual(OpeningStateText.sentence(for: entry(.allWindows, name: "All windows", kind: nil, to: "open", at: evening)), "All windows opened")
         XCTAssertEqual(OpeningStateText.sentence(for: entry(.hvacRunning, name: "Heating or air conditioning", kind: nil, to: "on", at: evening)), "Heating or air conditioning turned on")
