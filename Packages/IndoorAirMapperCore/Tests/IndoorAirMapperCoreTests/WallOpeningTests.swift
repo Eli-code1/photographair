@@ -30,7 +30,7 @@ final class WallOpeningTests: XCTestCase {
 
     /// West wall (x = -1.5, facing +x) with `westOpening` in it, 1.83 by 2.42 m by default,
     /// its middle at z = 0.32. East wall with `eastOpening`, the door of the wall opposite.
-    private func huddle(
+    private func roomD(
         westOpening: SurfaceKind? = .door, westWidth: Float = 1.83, westHeight: Float = 2.42, westBottom: Float = 0,
         eastOpening: SurfaceKind? = .door
     ) throws -> RoomGeometry {
@@ -128,7 +128,7 @@ final class WallOpeningTests: XCTestCase {
     /// The numbers of samples of the owner's four scans. The share of the other two walls is theirs. Of
     /// the weak wall, 45 percent lie outside its door (the door is 55 percent of its area), of
     /// the wall opposite 40 percent. Those two numbers are made up.
-    private let huddleScans = [
+    private let roomDScans = [
         Scan(name: "15:13:03", weak: 184, opposite: 256, north: (212, 0.95), south: (684, 0.62)),
         Scan(name: "15:13:54", weak: 114, opposite: 52, north: (365, 0.76), south: (164, 0.86)),
         Scan(name: "15:15:22", weak: 242, opposite: 140, north: (265, 0.94), south: (277, 0.77)),
@@ -148,8 +148,8 @@ final class WallOpeningTests: XCTestCase {
     // MARK: - The four scans
 
     func testTheFourScansOfRoomDPassWithTheSamplesOfItsDoorsLeftOut() throws {
-        let model = try huddle()
-        for scan in huddleScans {
+        let model = try roomD()
+        for scan in roomDScans {
             let result = ScanAlignmentCheck.evaluate(samples: samples(of: scan), geometry: model)
             XCTAssertEqual(result.verdict, .aligned, scan.name)
             XCTAssertTrue(result.passes, scan.name)
@@ -165,15 +165,15 @@ final class WallOpeningTests: XCTestCase {
     func testWhatTheFourScansGive() throws {
         // The wall opposite of the second and the fourth scan keeps too few samples outside
         // its door to be judged (21 and 36 of about 600 and 750): one wall hardly seen, small.
-        let model = try huddle()
-        let kinds = huddleScans.map { ScanAlignmentCheck.evaluate(samples: samples(of: $0), geometry: model).findingKind }
+        let model = try roomD()
+        let kinds = roomDScans.map { ScanAlignmentCheck.evaluate(samples: samples(of: $0), geometry: model).findingKind }
         XCTAssertEqual(kinds, [nil, .small, nil, .small])
     }
 
     func testTheSameWallWithoutADoorInTheModelIsJudgedAsBefore() throws {
         // Without the door the samples inside it count against the wall: 45 percent on it,
         // excused as cluttered by the clean wall opposite, as the rule of task 38 does.
-        let model = try huddle(westOpening: nil, eastOpening: nil)
+        let model = try roomD(westOpening: nil, eastOpening: nil)
         let seen = west(count: 242, outside: 0.45) + side(north: true, count: 265, share: 0.94)
             + side(north: false, count: 277, share: 0.77) + east(count: 140, outside: 1) + floor()
         let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
@@ -186,7 +186,7 @@ final class WallOpeningTests: XCTestCase {
 
     func testAWindowAndAnOpeningLeaveOutTheirSamplesToo() throws {
         for kind in [SurfaceKind.window, .opening] {
-            let model = try huddle(westOpening: kind, eastOpening: nil)
+            let model = try roomD(westOpening: kind, eastOpening: nil)
             let seen = west(count: 242, outside: 0.45) + side(north: true, count: 265, share: 0.94)
                 + side(north: false, count: 277, share: 0.77) + east(count: 140, outside: 1) + floor()
             let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
@@ -199,7 +199,7 @@ final class WallOpeningTests: XCTestCase {
     func testTheMarginAroundADoorIsTenCentimeters() throws {
         // The door begins at z = -0.595. A sample on the wall 5 cm beside it is left out, one
         // 15 cm beside it counts.
-        let model = try huddle(eastOpening: nil)
+        let model = try roomD(eastOpening: nil)
         let base = side(north: true, count: 265, share: 0.94) + side(north: false, count: 277, share: 0.77)
             + east(count: 140, outside: 1) + floor()
         let facing = SIMD3<Float>(1, 0, 0)
@@ -214,7 +214,7 @@ final class WallOpeningTests: XCTestCase {
     }
 
     func testAWallThatIsNearlyAllDoorIsHardlySeenAndAShiftIsStillFound() throws {
-        let model = try huddle(westWidth: 2.5, westHeight: 2.9, eastOpening: nil)
+        let model = try roomD(westWidth: 2.5, westHeight: 2.9, eastOpening: nil)
         let seen = west(count: 242, outside: 0.05) + side(north: true, count: 265, share: 0.94)
             + side(north: false, count: 277, share: 0.77) + east(count: 140, outside: 1) + floor()
         let result = ScanAlignmentCheck.evaluate(samples: seen, geometry: model)
@@ -231,8 +231,8 @@ final class WallOpeningTests: XCTestCase {
     // MARK: - The file
 
     func testTheFileKeepsWhatWasLeftOutAndTheSides() throws {
-        let model = try huddle()
-        let result = ScanAlignmentCheck.evaluate(samples: samples(of: huddleScans[2]), geometry: model)
+        let model = try roomD()
+        let result = ScanAlignmentCheck.evaluate(samples: samples(of: roomDScans[2]), geometry: model)
         let json = String(decoding: try JSONEncoder().encode(result), as: UTF8.self)
         XCTAssertTrue(json.contains("\"inOpeningCount\""))
         XCTAssertTrue(json.contains("\"behindCount\""))

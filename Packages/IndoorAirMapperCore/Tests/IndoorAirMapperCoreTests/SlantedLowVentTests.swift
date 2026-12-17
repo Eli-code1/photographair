@@ -334,7 +334,7 @@ final class SlantedLowVentTests: XCTestCase {
     /// register lying on the floor against the wall, measured 0.32 by 0.07 m, 0.075 m above the floor, 0.012 m from
     /// the wall, reading half up. Its four-corner fits caught the wall, so every view read another lean: here from 10 to
     /// 60 degrees up, which agree to about 0.956, less than the cosine of 15 degrees (0.966).
-    private func testttttRegister(metersFromTheWall: Float, agreement: Double) -> HVACCandidate {
+    private func reviewRegister(metersFromTheWall: Float, agreement: Double) -> HVACCandidate {
         var register = candidate(at: SIMD3(wallX + metersFromTheWall, 0.075, -0.6), normal: SIMD3(0.866, 0.5, 0), width: 0.32, height: 0.07)
         register.observationCount = 21
         register.cornerSightings = 21
@@ -351,7 +351,7 @@ final class SlantedLowVentTests: XCTestCase {
         let agreement = agreementOfViewsFrom10To60DegreesUp
         XCTAssertLessThan(agreement, Double(cos(15 * Float.pi / 180)))
         for meters: Float in [0.012, 0.022] {
-            let register = testttttRegister(metersFromTheWall: meters, agreement: agreement)
+            let register = reviewRegister(metersFromTheWall: meters, agreement: agreement)
             try assertFlatOnTheFloor(register, "\(meters) m from the wall, its views disagree")
             let vent = try await saved(register)
             XCTAssertNil(vent.plateTiltDegrees, "\(meters) m from the wall")
@@ -361,8 +361,8 @@ final class SlantedLowVentTests: XCTestCase {
     /// The margin the review asked to see: with views that all read the same, the same plate is a slanted face once the
     /// wall is 1 cm further back (it no longer reaches behind the wall), and stays flat while it would.
     func testTheSameRegisterReadAlikeFromEveryViewIsASlantOnlyWhenItFitsInFrontOfTheWall() throws {
-        try assertFlatOnTheFloor(testttttRegister(metersFromTheWall: 0.012, agreement: 1), "it would reach 5 mm behind the wall")
-        guard case .wall = try place(of: testttttRegister(metersFromTheWall: 0.022, agreement: 1)).surface else {
+        try assertFlatOnTheFloor(reviewRegister(metersFromTheWall: 0.012, agreement: 1), "it would reach 5 mm behind the wall")
+        guard case .wall = try place(of: reviewRegister(metersFromTheWall: 0.022, agreement: 1)).surface else {
             return XCTFail("1 cm further out, every view alike: a slanted face")
         }
     }
