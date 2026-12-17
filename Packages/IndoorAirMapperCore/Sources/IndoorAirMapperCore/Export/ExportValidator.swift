@@ -20,7 +20,7 @@ public struct ExportExpectedRoom: Equatable, Sendable {
 }
 
 public struct ExportExpectation: Equatable, Sendable {
-    /// The single top-level folder of the archive, for example "IndoorAirMapper-Engineering214".
+    /// The single top-level folder of the archive, for example "PhotographAir-Engineering214".
     public var rootFolderName: String
     public var rooms: [ExportExpectedRoom]
 

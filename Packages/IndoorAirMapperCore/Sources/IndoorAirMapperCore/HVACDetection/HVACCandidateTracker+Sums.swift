@@ -136,7 +136,7 @@ extension HVACCandidateTracker {
         /// Task 59: the sightings that were boxes of the trained detector.
         var detectorSightings: Int
         /// Task 59: how often each shape other than a rectangle was seen, in the order first seen.
-        /// At most the six labels of the detector.
+        /// At most the six labels of the six-shape model (builds 54 to 92); the model of build 93 on gives none.
         var shapeCounts: [(shape: HVACCandidateShape, count: Int)]
         /// Task 60: the best confidence of the detector's boxes; nil while it saw none.
         var bestDetectorConfidence: Float?

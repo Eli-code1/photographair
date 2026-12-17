@@ -47,7 +47,7 @@ If this fails: note exactly which step failed and screenshot the screen (see "Ho
 - [ ] Camera permission is requested the first time
 - [ ] RoomPlan starts
 - [ ] LiDAR geometry appears on screen as you move the iPad
-- [ ] You can tap Finish Room (after the 12-second minimum) to end the scan
+- [ ] You can tap Finish Room at any time to end the scan (no minimum since task 109)
 - [ ] The scan's completion callback fires (you are taken to a result screen, not left hanging)
 - [ ] A finished room model (`CapturedRoom`) is generated
 - [ ] The room is stored (visible in the room list afterward)

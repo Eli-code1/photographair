@@ -1,6 +1,6 @@
 # PhotographAir public release audit
 
-**Recommendation: hold public submission.** The audit started from build 90 at `3ec2a99a` on `build-2`, the current integration branch. The repository's `main` was still at build 62. The changes below are on `codex/store-release-audit`. The build 90 TestFlight archive and the release branches were left in place.
+**Status: superseded by the recheck below (task 138, build 103).** This audit's first verdict, for build 90, was to hold public submission. The audit started from build 90 at `3ec2a99a` on `build-2`, the current integration branch. The repository's `main` was still at build 62. The changes below are on `codex/store-release-audit`. The build 90 TestFlight archive and the release branches were left in place.
 
 Twenty independent reviewers inspected the same source snapshot. The test runs used BuildQueue and synthetic fixtures. The existing TestFlight gate and the independent audit runs are listed separately so a passing older run cannot be mistaken for evidence about a changed binary.
 

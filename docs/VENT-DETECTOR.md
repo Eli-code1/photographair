@@ -1,6 +1,6 @@
-# The trained vent detector in Indoor Air Mapper
+# The trained vent detector in PhotographAir
 
-Task 59. Indoor Air Mapper (published as PhotographAir) is a university research app. Next to the rectangle search, it can use a vent detector trained on the owner's own pictures. From build 55 the detector is on by default, by the owner's decision (task 60); Settings, Diagnostics, Developer (shown after 8 taps on the version line), "Trained vent detector" turns it off. Its "Trying out" group has among its switches "Show vent outlines during the scan" and "Trained vent detector"; Settings, "Research pictures", has "Save scan pictures" (design batch E). All three are on by default and kept across launches. A stored setting without the key of a switch reads it as on. Diagnostics is the last row of Settings in every build.
+Task 59. PhotographAir (Indoor Air Mapper in the code) is a university research app. Next to the rectangle search, it uses a trained vent detector: since task 80 (build 93) RF-DETR Nano, trained on public photos and checked by eye (below); until build 92 a Create ML model trained on generated pictures. From build 55 the detector is on by default, by the owner's decision (task 60); Settings, Diagnostics, Developer (shown after 8 taps on the version line), "Trained vent detector" turns it off. Its "Trying out" group has among its switches "Show vent outlines during the scan" and "Trained vent detector"; Settings, "Research pictures", has "Save scan pictures" (design batch E). All three are on by default and kept across launches. A stored setting without the key of a switch reads it as on. Diagnostics is the last row of Settings in every build.
 
 ## What the model is
 

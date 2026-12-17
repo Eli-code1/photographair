@@ -12,7 +12,8 @@ public enum HVACCandidateStatus: String, Codable, Sendable {
 }
 
 /// Task 57: the shape a candidate was seen as. The rectangle search sees a rectangle. Task 59: the
-/// trained vent detector (`HVACDetectorSettings`) gives one of its six labels: a square ceiling
+/// six-shape vent detector of builds 54 to 92 (`HVACDetectorSettings`) gave one of its six labels (the model of
+/// build 93 on gives none): a square ceiling
 /// diffuser, a round diffuser, a slot diffuser, a floor register, a wall grille, a bathroom fan.
 /// `round` was first kept by task 57 for a finder of round diffusers; the detector's round label
 /// is the same word.

@@ -20,7 +20,7 @@ final class PlacementOpeningStateTests: XCTestCase {
                                             nearestClosedWindow: window?.isOpen == true ? nil : window, g)
     }
 
-    func testTheTableKeepsTheOpenWindowNumbersInVersionFive() {
+    func testTheTableKeepsTheOpenWindowNumbersOfVersionThree() {
         // Version 6 (task 49) keeps the window numbers of version 3.
         XCTAssertEqual(g.version, 6)
         XCTAssertEqual(g.openWindowNotSuggestedWithinMeters, 1.0)

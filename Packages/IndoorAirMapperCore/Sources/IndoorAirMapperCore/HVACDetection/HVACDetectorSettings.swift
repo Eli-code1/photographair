@@ -28,7 +28,8 @@ public enum HVACDetectorSettings {
     /// Without a look the points count as before.
     public static let minimumLookForPoints = 0.3
 
-    /// The model's six labels, in the order the brief names them. The model's own order is
+    /// The six labels of the six-shape model (builds 54 to 92), read from older files; the model of build 93 on has
+    /// one class and gives no label. In the order the brief named them. The model's own order is
     /// alphabetical; only the words count.
     public static let labels = ["square", "round", "slot", "floor", "wall", "fan"]
 

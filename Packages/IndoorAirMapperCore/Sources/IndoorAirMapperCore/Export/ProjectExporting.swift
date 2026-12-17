@@ -28,7 +28,7 @@ public struct ExportValidationReport: Equatable, Sendable {
 
 public struct ExportResult: Equatable, Sendable {
     public var archiveURL: URL
-    /// For example "IndoorAirMapper-Engineering214.zip".
+    /// For example "PhotographAir-Engineering214.zip".
     public var archiveFileName: String
     public var report: ExportValidationReport
     public var roomCount: Int

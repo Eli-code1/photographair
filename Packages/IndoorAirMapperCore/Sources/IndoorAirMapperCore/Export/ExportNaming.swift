@@ -13,7 +13,8 @@ public enum ExportNaming {
     private static let windowsDeviceNames = Set(["con", "prn", "aux", "nul"]
         + (1...9).flatMap { ["com\($0)", "lpt\($0)"] })
 
-    /// "Engineering 214" gives "IndoorAirMapper-Engineering214". Spaces and symbols are dropped
+    /// "Engineering 214" gives "PhotographAir-Engineering214" (the app's name for files, `AppIdentity`; the test app
+    /// and the package tests write "IndoorAirMapper-"). Spaces and symbols are dropped
     /// (as in the spec §77 example), hyphens the user typed are kept.
     public static func archiveBaseName(projectName: String) -> String {
         let kept = asciiFolded(projectName).unicodeScalars.filter { isASCIIAlphanumeric($0) || $0 == "-" }

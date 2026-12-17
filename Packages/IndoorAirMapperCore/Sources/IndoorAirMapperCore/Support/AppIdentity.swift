@@ -22,7 +22,7 @@ public enum AppIdentity {
     }
 
     /// The name as the start of a file name: letters and digits only, accents folded, for
-    /// example "IndoorAirMapper".
+    /// example "PhotographAir" (or "IndoorAirMapper" for the test app).
     public static let nameForFiles = nameForFiles(of: name)
 
     static func nameForFiles(of name: String) -> String {
