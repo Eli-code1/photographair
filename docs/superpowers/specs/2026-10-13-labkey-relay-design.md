@@ -27,7 +27,7 @@ So one ask goes to the lab's LabKey admin before the server side can be made (se
 |---|---|---|---|
 | A. iPad straight to LabKey | The app uploads with a LabKey API key over WebDAV and the rows API | nothing new to run | the iPad holds a key to the lab server; every iPad needs its own; nothing checks or sorts the files on arrival; uploads of hundreds of pictures from a field iPad with no retry logic beyond the app's own |
 | B. A relay in between (the pick) | The app sends to a small service the lab runs. The relay checks every file, stores it, and pushes it into LabKey with one service key. The iPad never sees the LabKey key | one place to retry, check, rename, and dedupe; iPads pair with a code and can be revoked; old data on the Mac can be imported through the same door; LabKey can be swapped or added to later without an app change | one small service to run and keep running |
-| C. LabKey pipeline only | Files dropped into the folder by WebDAV; a LabKey pipeline job sorts them into lists | all inside LabKey | still needs the iPad to hold a key (A's problem), and the pipeline job needs a server-side module the admin deploys and the owner cannot change himself |
+| C. LabKey pipeline only | Files dropped into the folder by WebDAV; a LabKey pipeline job sorts them into lists | all inside LabKey | still needs the iPad to hold a key (A's problem), and the pipeline job needs a server-side module the admin deploys and the owner cannot change on their own |
 
 Pick B. The relay is small on purpose: one process, one SQLite file of its own state, a folder of files it has accepted, and a push loop into LabKey.
 
