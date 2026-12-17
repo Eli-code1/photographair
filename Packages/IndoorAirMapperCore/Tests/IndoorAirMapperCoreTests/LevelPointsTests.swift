@@ -738,3 +738,45 @@ final class ExportLevelPointsTests: ExportServiceTestCase {
         }
     }
 }
+
+/// A new scan of the room that begins while the points are being written: the check before the write passed, so the
+/// old scan's points landed on the room after the new scan began. They're put back as they were.
+extension LevelPointsTests {
+    private final class Answers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var calls = 0
+        /// True for the first `trueCalls` questions, false after.
+        let trueCalls: Int
+        init(trueCalls: Int) { self.trueCalls = trueCalls }
+        func next() -> Bool { lock.withLock { calls += 1; return calls <= trueCalls } }
+    }
+
+    func testAScanThatMovedOnDuringTheWriteLeavesNoFileBehind() async throws {
+        let (store, projectID, roomID) = try await makeRoom()
+        let floor = try await floor(of: store, projectID, roomID)
+        let answers = Answers(trueCalls: 1)
+        let line = await LevelPointsSaving.save(
+            [top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.8)], meshAnchorCount: 1, moment: .endOfScan, store: store,
+            projectID: projectID, roomID: roomID, at: Date(), mainThreadSeconds: 0, stillCurrent: { answers.next() }
+        )
+        XCTAssertTrue(line.contains("reason=scanMovedOn"), line)
+        let kept = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
+        XCTAssertNil(kept, "the old scan's points aren't left on the room")
+    }
+
+    func testAScanThatMovedOnDuringTheWritePutsTheFileBeforeBack() async throws {
+        let (store, projectID, roomID) = try await makeRoom()
+        let floor = try await floor(of: store, projectID, roomID)
+        _ = await LevelPointsSaving.save(
+            [top(x: 0...0.2, z: 0...0.2, height: floor - floorY + 0.8)], meshAnchorCount: 1, moment: .endOfScan, store: store,
+            projectID: projectID, roomID: roomID, at: Date(), mainThreadSeconds: 0, stillCurrent: { true }
+        )
+        let answers = Answers(trueCalls: 1)
+        _ = await LevelPointsSaving.save(
+            [top(x: 0...0.4, z: 0...0.4, height: floor - floorY + 0.8)], meshAnchorCount: 1, moment: .cameraScreenClosed, store: store,
+            projectID: projectID, roomID: roomID, at: Date(), mainThreadSeconds: 0, stillCurrent: { answers.next() }
+        )
+        let kept = await LevelPointsFiles.read(store: store, projectID: projectID, roomID: roomID)
+        XCTAssertEqual(kept?.points.count, 100, "the file from before the write, not the moved-on take's 400 points")
+    }
+}

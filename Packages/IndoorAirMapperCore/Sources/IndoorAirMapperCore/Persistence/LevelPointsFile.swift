@@ -429,10 +429,22 @@ public enum LevelPointsSaving {
         }
         let data = file.encoded()
         guard await stillCurrent() else { return skip(.scanMovedOn) }
+        let before = await store.loadArtifact(.levelPoints, projectID: projectID, roomID: roomID)
         do {
             try await store.saveArtifact(data, kind: .levelPoints, projectID: projectID, roomID: roomID)
         } catch {
             return "scan level points could not be saved moment=\(moment.rawValue) mainMs=\(mainMs): \(String(describing: error).prefix(200))"
+        }
+        // A new scan of the room can begin between the check above and the write. The file is then put back as it
+        // was, so this scan's points never land on the new one. A later save of the room waits for this job
+        // (`LevelPointsWriter`), so nothing newer is overwritten here.
+        guard await stillCurrent() else {
+            if let before {
+                try? await store.saveArtifact(before, kind: .levelPoints, projectID: projectID, roomID: roomID)
+            } else {
+                try? await store.deleteArtifact(.levelPoints, projectID: projectID, roomID: roomID)
+            }
+            return skip(.scanMovedOn)
         }
         let elapsed = clock.now - started
         let ownSeconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
